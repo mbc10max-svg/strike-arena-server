@@ -181,6 +181,8 @@ function serializeWorldState(room) {
       vy: Math.round(p.vy * 100) / 100,
       vz: Math.round(p.vz * 100) / 100,
       crouch: p.crouch ? 1 : 0,
+      prone: p.prone ? 1 : 0,
+      lean: Math.round((p.lean || 0) * 100) / 100,
       onGround: p.onGround ? 1 : 0,
       anim: p.animState || 'idle',
       hp: Math.round(p.hp),
@@ -227,6 +229,8 @@ function createPlayerRecord(ws, data, team) {
     vy: 0,
     vz: 0,
     crouch: false,
+    prone: false,
+    lean: 0,
     onGround: true,
     animState: 'idle',
     hp: 150,
@@ -813,6 +817,8 @@ wss.on('connection', (ws) => {
       player.vy = Number.isFinite(Number(msg.vy)) ? clamp(Number(msg.vy), -30, 30) : 0;
       player.vz = Number.isFinite(Number(msg.vz)) ? clamp(Number(msg.vz), -30, 30) : 0;
       player.crouch = !!msg.crouch;
+      player.prone = !!msg.prone;
+      player.lean = Number.isFinite(Number(msg.lean)) ? clamp(Number(msg.lean), -1, 1) : 0;
       player.onGround = msg.onGround !== undefined ? !!msg.onGround : true;
       player.animState = String(msg.animState || 'idle').slice(0, 16);
       if (msg.weaponSlot === 'primary' || msg.weaponSlot === 'pistol' || msg.weaponSlot === 'knife') {
