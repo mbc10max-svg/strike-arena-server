@@ -1,19 +1,26 @@
-# STRIKE ARENA — Multiplayer relay (5v5)
+# STRIKE ARENA — Authoritative 5v5 Online Multiplayer
 
-This Node.js WebSocket relay routes room messages between up to 10 browser clients (5 vs 5). It does not run the 3D simulation; the current game clients exchange player state and hit events through this relay.
+Authoritative Node.js WebSocket server and browser client for **STRIKE ARENA** (10 players, 5v5 BLUE vs RED).
+
+## Features
+- **Authoritative Server (`server.js`)**:
+  - Room creation and joining via room codes (up to 10 players, balanced 5v5 BLUE vs RED).
+  - Ready system, 3-second countdown, and automatic start when 10/10 players join or all players ready up (or host manual start).
+  - Session token reconnection support (45-second grace window mid-match).
+  - Server-side movement bounds/speed sanity validation, fire-rate & magazine ammo validation, geometric ray-to-player hit validation, authoritative damage/kills/respawns, kill feed, match timer, and team scores.
+  - Serves `strike_arena-pc.html` at `/` and health status at `/health`.
+- **Client (`strike_arena-pc.html`)**:
+  - Direct WebSocket integration with `wss://strike-arena-server-hj8f.onrender.com` (HTTPS/WSS ready).
+  - Clear connection states: `Connecting`, `Connected`, `Disconnected`, `Reconnecting`.
+  - Real-time 20 Hz movement, rotation, crouch, weapon selection, reload, shooting, hitmarkers, kill feed, scoreboard, and end-match results.
 
 ## Run locally
-
 1. Install Node.js 18 or newer.
-2. In this folder run `npm install`.
+2. Run `npm install`.
 3. Run `npm start`.
-4. The health check is `http://localhost:8080/health`.
-5. In the game choose Internet, enter `ws://localhost:8080` (for local testing), choose Host, and connect. Friends on other computers need a publicly deployed `wss://` URL.
+4. Open `http://localhost:8080` in your browser (for local testing, change the WebSocket server field in the Online modal to `ws://localhost:8080`).
 
 ## Deploy on Render
-
-Create a new **Web Service** from this folder/repository. Set Build Command to `npm install` and Start Command to `npm start`. Render provides `PORT` automatically. After deployment, copy the service URL as `wss://YOUR-SERVICE.onrender.com` into the game’s **Game server URL** field. All players must use the same server URL and room code.
-
-## Important limitations
-
-This is a relay prototype, not an authoritative anti-cheat game server. The room code is the access key; do not use private or sensitive information as a room code. Production release should add authenticated room ownership, server-authoritative movement/combat/scoring, persistence, abuse protection, and load testing.
+1. Push the updated files to your GitHub repository (`mbc10max-svg/strike-arena-server`).
+2. Render will build (`npm install`) and start (`npm start`) the service at `https://strike-arena-server-hj8f.onrender.com`.
+3. Open `https://strike-arena-server-hj8f.onrender.com` in up to 10 browsers — the default WebSocket endpoint is already set to `wss://strike-arena-server-hj8f.onrender.com`.
