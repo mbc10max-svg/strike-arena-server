@@ -170,6 +170,8 @@ function endMatch(room) {
 function removePlayer(room, playerId, disconnected = false) {
   const p = room.players.get(playerId);
   if (!p) return;
+  // Quick-match slots must be freed immediately so another player can fill a disconnect.
+  if (disconnected && room.quickMatch) disconnected = false;
   if (disconnected) {
     p.connected = false;
     p.ws = null;
