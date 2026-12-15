@@ -1,43 +1,13 @@
-# STRIKE ARENA — Authoritative 5v5 Online Multiplayer
+# STRIKE ARENA — النسخة الأصلية المستخرجة
 
-Authoritative Node.js WebSocket server and browser client for **STRIKE ARENA** (10 players, 5v5 BLUE vs RED).
+## بنية المجلد
+- `game/strike_arena_original.html`: الملف الأصلي الوحيد المرفوع في مساحة العمل، منسوخ حرفياً دون أي تعديل (1,754,621 بايت، 16,580 سطراً).
+- `assets/`: فارغ لأن جميع الأصول (مكتبة Three.js، التنسيقات CSS، الواجهة، الخرائط، الشخصيات، الأسلحة، والأصوات التوليدية عبر Web Audio API) مدمجة بالكامل داخل `strike_arena_original.html`.
+- `server/`: فارغ لأن ملفات الخادم الأصلية غير موجودة في مساحة العمل ولم يتم اختراعها.
 
-## Features
+## الملفات المفقودة (غير موجودة في مساحة العمل)
+- ملفات خادم الأونلاين المستضاف على `wss://strike-arena-server-hj8f.onrender.com` (مثل `server.js` و`package.json` وملفات الإعدادات الخاصة بالسيرفر الأصلي).
 
-* **Authoritative Server (`server.js`)**:
-
-  * Room creation and joining via room codes (up to 10 players, balanced 5v5 BLUE vs RED).
-
-  * Ready system, 3-second countdown, and automatic start when 10/10 players join or all players ready up (or host manual start).
-
-  * Session token reconnection support (45-second grace window mid-match).
-
-  * Server-side movement bounds/speed sanity validation, fire-rate & magazine ammo validation, geometric ray-to-player hit validation, authoritative damage/kills/respawns, kill feed, match timer, and team scores.
-
-  * Serves `strike_arena-pc.html` at `/` and health status at `/health`.
-
-* **Client (`strike_arena-pc.html`)**:
-
-  * Direct WebSocket integration with `wss://strike-arena-server-hj8f.onrender.com` (HTTPS/WSS ready).
-
-  * Clear connection states: `Connecting`, `Connected`, `Disconnected`, `Reconnecting`.
-
-  * Real-time 20 Hz movement, rotation, crouch, weapon selection, reload, shooting, hitmarkers, kill feed, scoreboard, and end-match results.
-
-## Run locally
-
-1. Install Node.js 18 or newer.
-
-2. Run `npm install`.
-
-3. Run `npm start`.
-
-4. Open `http://localhost:8080` in your browser (for local testing, change the WebSocket server field in the Online modal to `ws://localhost:8080`).
-
-## Deploy on Render
-
-1. Push the updated files to your GitHub repository (`mbc10max-svg/strike-arena-server`).
-
-2. Render will build (`npm install`) and start (`npm start`) the service at `https://strike-arena-server-hj8f.onrender.com`.
-
-3. Open `https://strike-arena-server-hj8f.onrender.com` in up to 10 browsers — the default WebSocket endpoint is already set to `wss://strike-arena-server-hj8f.onrender.com`.
+## طريقة التشغيل
+1. افتح `game/strike_arena_original.html` مباشرة في أي متصفح حديث (Chrome / Edge / Firefox) للعب الفردي.
+2. للاتصال بالأونلاين، يتصل الملف تلقائياً بالخادم المدمج `wss://strike-arena-server-hj8f.onrender.com`.
