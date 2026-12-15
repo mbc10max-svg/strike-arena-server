@@ -12036,7 +12036,7 @@ function fireWeapon(game) {
       sparkBurst(game, botHit.point, 0xb42222, 0.32);
       bloodBurst(game, botHit.point, (isHead ? 1.5 : 1.0) / Math.max(1, w.pellets * 0.45));
       if (Online.active && bot.isRemote) {
-        onlineHits.push({ targetId: bot.remoteId, part, point: { x: botHit.point.x, y: botHit.point.y, z: botHit.point.z } });
+        onlineHits.push({ targetId: bot.remoteId, part, dmg: Math.round(dmg), headshot: isHead, point: { x: botHit.point.x, y: botHit.point.y, z: botHit.point.z } });
       } else {
         if (settings.damageNumbers) uiDamageNumber(botHit.point, Math.round(dmg), isHead);
         const killed = damageBot(game, bot, dmg, p, { headshot: isHead, point: botHit.point, weapon: w.weaponName });
@@ -13842,6 +13842,15 @@ function handleServerMessage(msg) {
     return;
   }
 
+  if (msg.t === 'quick_match_wait') {
+    const progress = $('quickMatchProgress');
+    const banner = $('onlineCountdownBanner');
+    if (progress) progress.textContent = 'تم العثور على ' + (msg.humans || 0) + ' لاعب حقيقي. ستبدأ المباراة خلال ' + (msg.seconds || 20) + ' ثانية، ثم تُستكمل المقاعد ببوتات ذكية.';
+    if (banner) banner.classList.add('hidden');
+    onlineStatus('بانتظار لاعبين حقيقيين — الحد الأدنى لاعبان');
+    return;
+  }
+
   if (msg.t === 'lobby_countdown') {
     const banner = $('onlineCountdownBanner');
     const num = $('onlineCountdownNum');
@@ -13949,7 +13958,7 @@ function renderLobbyUI(lobby) {
   const progress = $('quickMatchProgress');
   if (progress) {
     progress.classList.toggle('hidden', !isQuickMatch);
-    if (isQuickMatch) progress.textContent = 'تم العثور على ' + (lobby.playerCount || 0) + ' من 10 لاعبين — ستبدأ المباراة تلقائياً عند اكتمال الفريقين.';
+    if (isQuickMatch) progress.textContent = 'تم العثور على ' + (lobby.playerCount || 0) + ' لاعب حقيقي. نحتاج لاعبين على الأقل؛ وبعد 20 ثانية نكمل المقاعد ببوتات ذكية.';
   }
   if ($('lobbyRoomCodeLabel')) $('lobbyRoomCodeLabel').textContent = lobby.roomCode || Online.room;
   if ($('lobbyPlayerCount')) $('lobbyPlayerCount').textContent = (lobby.playerCount || 0) + ' / ' + (lobby.maxPlayers || 10);
