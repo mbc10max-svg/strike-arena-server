@@ -173,9 +173,60 @@ function getOrCreateRoom(code, hostPlayer, mapId = 'arena', killLimit = 25) {
   return room;
 }
 
+const fs = require('fs');
+const path = require('path');
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.woff2': 'font/woff2'
+};
+
+const ROOT_DIR = __dirname;
+
 const server = http.createServer((req, res) => {
-  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-  res.end('STRIKE ARENA WebSocket Server is running.\n');
+  const reqPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  if (reqPath === '/health' || reqPath === '/status') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('STRIKE ARENA WebSocket Server is running.\n');
+    return;
+  }
+
+  let relPath = reqPath === '/' ? (fs.existsSync(path.join(ROOT_DIR, 'index.html')) ? 'index.html' : 'strike_arena-pc.html') : reqPath.replace(/^\/+/, '');
+  const safePath = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '');
+  const fullPath = path.join(ROOT_DIR, safePath);
+
+  if (!fullPath.startsWith(ROOT_DIR) || safePath === 'server.js' || safePath === 'package.json' || safePath === 'render.yaml') {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Forbidden');
+    return;
+  }
+
+  fs.stat(fullPath, (err, st) => {
+    if (err || !st.isFile()) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not Found');
+      return;
+    }
+    const ext = path.extname(fullPath).toLowerCase();
+    res.writeHead(200, {
+      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600'
+    });
+    fs.createReadStream(fullPath).pipe(res);
+  });
 });
 
 const wss = new WebSocketServer({ server });
