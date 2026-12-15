@@ -1523,6 +1523,83 @@ button:focus-visible,
   outline: 2px solid rgba(56, 189, 248, .8);
   outline-offset: 2px;
 }
+
+
+/* === FINAL MENU BUTTON STABILITY PATCH ===
+/* Remove the moving shine sweep that can look like continuous button shaking. */
+#menu .play-btn::after,
+#menu .tactical-shine::after {
+  content: none !important;
+  display: none !important;
+  animation: none !important;
+}
+
+/* Keep menu controls fixed in place in every pointer/keyboard state. */
+#menu button,
+#menu button:hover,
+#menu button:focus,
+#menu button:focus-visible,
+#menu button:active,
+#menu [role="button"],
+#menu [role="button"]:hover,
+#menu [role="button"]:focus,
+#menu [role="button"]:focus-visible,
+#menu [role="button"]:active,
+#menu .class-card,
+#menu .class-card:hover,
+#menu .map-card,
+#menu .map-card:hover,
+#menu .weapon-card,
+#menu .weapon-card:hover,
+#menu .char-pick-card,
+#menu .char-pick-card:hover,
+#menu .vault-item,
+#menu .vault-item:hover,
+#menu .avatar-opt,
+#menu .avatar-opt:hover,
+#menu .top-avatar-btn,
+#menu .top-avatar-btn:hover,
+#menu .vault-arrow-btn,
+#menu .vault-arrow-btn:hover,
+#menu .vault-tab,
+#menu .vault-tab:hover,
+#menu .tac-btn,
+#menu .tac-btn:hover,
+#menu .pubg-room-btn,
+#menu .pubg-room-btn:hover,
+#menu .menu-dance-dock .mdd-btn,
+#menu .menu-dance-dock .mdd-btn:hover,
+#menu .dw-card,
+#menu .dw-card:hover {
+  transform: none !important;
+  translate: none !important;
+  animation: none !important;
+  transition-property: background-color, border-color, color, box-shadow, opacity, filter !important;
+}
+
+/* Some decorative layers animate independently of their parent button. */
+#menu button::before,
+#menu button::after,
+#menu .tac-btn::before,
+#menu .tac-btn::after,
+#menu .pubg-room-btn::before,
+#menu .pubg-room-btn::after {
+  animation: none !important;
+}
+
+/* A sticky action dock inside the scrolling menu can jump during reflow. */
+#menu .menu-actions {
+  position: relative !important;
+  bottom: auto !important;
+}
+
+/* Do not pulse the selected avatar or sweep the loadout preview. */
+#menu .char-card.selected .pick-avatar,
+#menu .showcase-weapon::after,
+#menu .showcase-char::after {
+  animation: none !important;
+}
+
 </style>
 </head>
 <body>
