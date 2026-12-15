@@ -2245,16 +2245,11 @@ function localizeLanguageText(raw, lang) {
   if (!raw || typeof raw !== 'string' || lang === 'ar') return raw;
   let english = raw;
   const sourceDictionary = window.SA_ARABIC_TO_ENGLISH || LANG_DICT;
-  for (const key of Object.keys(sourceDictionary).sort((a, b) => b.length - a.length)) {
-    const escaped = key.replace(/[.*+?^$()|[\]\\]/g, '\\function localizeLanguageText(raw, lang) {
-  if (!raw || typeof raw !== 'string' || lang === 'ar') return raw;
-  let english = raw;
-  for (const key of Object.keys(LANG_DICT).sort((a, b) => b.length - a.length)) {
+  const sourceKeys = Object.keys(sourceDictionary).sort((a, b) => b.length - a.length);
+  for (const key of sourceKeys) {
     const escaped = key.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
-    english = english.replace(new RegExp('(?<![\\u0600-\\u06FF])' + escaped + '(?![\\u0600-\\u06FF])', 'gu'), LANG_DICT[key]);
-  }
-');
-    english = english.replace(new RegExp('(?<![\\u0600-\\u06FF])' + escaped + '(?![\\u0600-\\u06FF])', 'gu'), sourceDictionary[key]);
+    const pattern = new RegExp('(?<![\\u0600-\\u06FF])' + escaped + '(?![\\u0600-\\u06FF])', 'gu');
+    english = english.replace(pattern, sourceDictionary[key]);
   }
   if (lang === 'en') return english;
   const pack = window.SA_LANGUAGE_PACKS && window.SA_LANGUAGE_PACKS[lang];
@@ -2267,7 +2262,8 @@ function localizeLanguageText(raw, lang) {
   let out = english;
   for (const key of Object.keys(pack).sort((a, b) => b.length - a.length)) {
     const escaped = key.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
-    out = out.replace(new RegExp('(?<![A-Za-z0-9])' + escaped + '(?![A-Za-z0-9])', 'gu'), pack[key]);
+    const pattern = new RegExp('(?<![A-Za-z0-9])' + escaped + '(?![A-Za-z0-9])', 'gu');
+    out = out.replace(pattern, pack[key]);
   }
   return out;
 }
