@@ -113,7 +113,7 @@ function startMatch(room) {
     Object.assign(p,{x:sp.x,y:sp.y,z:sp.z,yaw:sp.yaw,vx:0,vy:0,vz:0,hp:p.maxHp,shield:25,alive:true,kills:0,deaths:0});
   }
   let index=0;
-  while(room.players.size+room.bots.size<MAX_PLAYERS){
+  while(room.quickMatch && room.players.size+room.bots.size<MAX_PLAYERS){
     const blue=Array.from(room.players.values()).filter(p=>p.team===0).length+Array.from(room.bots.values()).filter(p=>p.team===0).length;
     const red=room.players.size+room.bots.size-blue;
     const team=blue<=red?0:1;const bot=makeBot(room,index++,team);room.bots.set(bot.id,bot);
@@ -133,6 +133,17 @@ function damageCombatant(room,attacker,target,amount,meta={}) {
     victimId:target.id,victimName:target.name,victimDeaths:target.deaths,headshot:!!meta.headshot,icon:'AR',weapon:meta.weapon||'AR',teamScore:room.teamScore});
   if(room.teamScore[attacker.team]>=room.killLimit){endMatch(room);return;}
   target.respawnTimer=4;
+  if (!target.isBot) {
+    const roomCode = room.code;
+    setTimeout(() => {
+      if (!rooms.has(roomCode) || room.phase !== 'playing' || !room.players.has(target.id) || target.alive) return;
+      const teamCount = Array.from(room.players.values()).filter(p => p.team === target.team).length;
+      const sp = spawnPos(target.team, Math.floor(Math.random() * Math.max(1, Math.min(5, teamCount))));
+      Object.assign(target, { x: sp.x, y: sp.y, z: sp.z, yaw: sp.yaw, vx: 0, vy: 0, vz: 0,
+        hp: target.maxHp || 150, shield: 25, alive: true });
+      broadcast(room, { t: 'player_respawned', id: target.id, ...sp, hp: target.hp, shield: target.shield });
+    }, 4000);
+  }
 }
 function updateQuickBots(room,dt) {
   if(!room.bots||!room.bots.size||room.phase!=='playing')return;
