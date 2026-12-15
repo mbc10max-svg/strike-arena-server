@@ -192,6 +192,7 @@ function removePlayer(room, playerId, disconnected = false) {
     room.hostId = room.players.keys().next().value;
   }
   broadcast(room, buildLobbyState(room));
+  if (room.quickMatch) scheduleQuickMatchStart(room);
 }
 
 function getOrCreateRoom(code, hostPlayer, mapId = 'arena', killLimit = 25, quickMatch = false) {
