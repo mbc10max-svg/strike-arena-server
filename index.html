@@ -2411,9 +2411,12 @@ button:focus-visible,
 
       <div id="onlinePreLobby">
         <div id="onlineRandomPane">
-          <p style="margin:4px 0 12px;text-align:center;font-size:13px;color:#cbd5e1">جاري مطابقتك مع لاعبين متصلين والدخول التلقائي للمعركة…</p>
+          <div style="padding:12px 14px;margin:6px 0 12px;border:1px solid rgba(56,189,248,.25);border-radius:14px;background:rgba(2,132,199,.09);text-align:center">
+            <div style="font-size:16px;font-weight:900;color:#e0f2fe">بحث عشوائي — 5 ضد 5</div>
+            <p style="margin:6px 0 0;font-size:12px;line-height:1.8;color:#cbd5e1">اضغط بحث للانضمام تلقائياً إلى لاعبين آخرين. تبدأ المباراة وحدها عند اكتمال 10 لاعبين.</p>
+          </div>
           <div class="modal-actions" style="margin-top:8px;gap:10px">
-            <button id="quickMatchBtn" class="play-btn compact" style="flex:1;background:linear-gradient(135deg,#0284c7,#38bdf8)">إعادة البحث</button>
+            <button id="quickMatchBtn" class="play-btn compact" style="flex:1;background:linear-gradient(135deg,#0284c7,#38bdf8)">بحث عن مباراة</button>
             <button id="cancelBtn" class="ghost-btn">إلغاء</button>
           </div>
         </div>
@@ -2469,6 +2472,7 @@ button:focus-visible,
           <div style="font-size:12px;color:#cbd5e1">اللاعبون: <b id="lobbyPlayerCount" dir="ltr" style="color:#7dd3fc">0 / 10</b></div>
         </div>
 
+        <div id="quickMatchProgress" class="online-status-text hidden" style="margin:8px 0;text-align:center">جاري البحث عن لاعبين…</div>
         <div class="online-field-grid">
           <div class="online-card-box">
             <label for="onlineMapSelect">خريطة الغرفة</label>
@@ -13813,7 +13817,9 @@ function handleServerMessage(msg) {
     if ($('onlinePreLobby')) $('onlinePreLobby').classList.add('hidden');
     if ($('onlineLobbyPanel')) $('onlineLobbyPanel').classList.remove('hidden');
     if (msg.quickMatch) {
-      onlineStatus('تم إيجاد مباراة أونلاين (' + Online.room + ') — بانتظار بدء المعركة تلقائياً...');
+      if ($('onlineModalTitle')) $('onlineModalTitle').textContent = 'مطابقة عشوائية — 5 ضد 5';
+      if ($('onlineModalKicker')) $('onlineModalKicker').textContent = '// RANDOM MATCHMAKING';
+      onlineStatus('تم إدخالك إلى البحث العشوائي — جاري جمع 10 لاعبين.');
     } else {
       onlineStatus(msg.reconnected ? ('تمت إعادة الاتصال بالغرفة ' + Online.room) : ('تم دخول الغرفة ' + Online.room + ' بنجاح'));
     }
@@ -13843,7 +13849,7 @@ function handleServerMessage(msg) {
       banner.classList.remove('hidden');
       num.textContent = String(msg.seconds || 1);
     }
-    onlineStatus('تبدأ المباراة خلال ' + (msg.seconds || 1) + ' ثوانٍ…');
+    onlineStatus(msg.quickMatch ? ('اكتمل 10 لاعبين — تبدأ المباراة خلال ' + (msg.seconds || 1) + ' ثوانٍ…') : ('تبدأ المباراة خلال ' + (msg.seconds || 1) + ' ثوانٍ…'));
     return;
   }
 
@@ -13933,6 +13939,18 @@ function handleServerMessage(msg) {
 }
 
 function renderLobbyUI(lobby) {
+  const isQuickMatch = !!lobby.quickMatch;
+  if ($('onlineModalTitle') && isQuickMatch) $('onlineModalTitle').textContent = 'مطابقة عشوائية — 5 ضد 5';
+  if ($('onlineModalKicker') && isQuickMatch) $('onlineModalKicker').textContent = '// RANDOM MATCHMAKING';
+  const codeChip = document.querySelector('.online-code-chip');
+  if (codeChip) codeChip.style.display = isQuickMatch ? 'none' : '';
+  const settingsGrid = document.querySelector('#onlineLobbyPanel .online-field-grid');
+  if (settingsGrid) settingsGrid.style.display = isQuickMatch ? 'none' : '';
+  const progress = $('quickMatchProgress');
+  if (progress) {
+    progress.classList.toggle('hidden', !isQuickMatch);
+    if (isQuickMatch) progress.textContent = 'تم العثور على ' + (lobby.playerCount || 0) + ' من 10 لاعبين — ستبدأ المباراة تلقائياً عند اكتمال الفريقين.';
+  }
   if ($('lobbyRoomCodeLabel')) $('lobbyRoomCodeLabel').textContent = lobby.roomCode || Online.room;
   if ($('lobbyPlayerCount')) $('lobbyPlayerCount').textContent = (lobby.playerCount || 0) + ' / ' + (lobby.maxPlayers || 10);
 
@@ -13966,11 +13984,16 @@ function renderLobbyUI(lobby) {
 
   const readyBtn = $('onlineReadyBtn');
   if (readyBtn) {
+    readyBtn.classList.toggle('hidden', isQuickMatch);
     readyBtn.textContent = Online.ready ? 'إلغاء الجاهزية' : 'جاهز للقتال';
     readyBtn.style.background = Online.ready ? 'linear-gradient(135deg,#d97706,#f59e0b)' : 'linear-gradient(135deg,#16a34a,#22c55e)';
   }
   const startBtn = $('onlineStartBtn');
-  if (startBtn) startBtn.classList.toggle('hidden', !Online.isHost);
+  if (startBtn) startBtn.classList.toggle('hidden', isQuickMatch || !Online.isHost);
+  ['joinBlueBtn', 'joinRedBtn'].forEach((id) => {
+    const button = $(id);
+    if (button) button.classList.toggle('hidden', isQuickMatch);
+  });
 
   const banner = $('onlineCountdownBanner');
   if (banner && lobby.phase === 'lobby') banner.classList.add('hidden');
