@@ -68,100 +68,106 @@ function buildWorldState(room) {
     teamScore: room.teamScore,
     timeLeft: Math.max(0, Math.ceil((room.matchEndsAt - Date.now()) / 1000)),
     killLimit: room.killLimit,
-    players: Array.from(room.players.values()).map((p) => ({
-      id: p.id,
-      name: p.name,
-      team: p.team,
-      classId: p.classId,
-      characterId: p.characterId,
-      slot: p.slot,
-      x: p.x,
-      y: p.y,
-      z: p.z,
-      vx: p.vx,
-      vy: p.vy,
-      vz: p.vz,
-      yaw: p.yaw,
-      crouch: p.crouch,
-      prone: p.prone,
-      lean: p.lean,
-      hp: p.hp,
-      maxHp: p.maxHp,
-      shield: p.shield,
-      alive: p.alive,
-      kills: p.kills,
-      deaths: p.deaths
+    players: [...Array.from(room.players.values()), ...Array.from((room.bots || new Map()).values())].map((p) => ({
+      id: p.id, name: p.name, team: p.team, classId: p.classId || 'vanguard',
+      characterId: p.characterId || 'kaen', slot: p.slot || 'primary',
+      x: p.x, y: p.y, z: p.z, vx: p.vx || 0, vy: p.vy || 0, vz: p.vz || 0,
+      yaw: p.yaw || 0, crouch: !!p.crouch, prone: !!p.prone, lean: p.lean || 0,
+      hp: p.hp, maxHp: p.maxHp, shield: p.shield || 0, alive: !!p.alive,
+      kills: p.kills || 0, deaths: p.deaths || 0
     }))
   };
 }
 
 function cancelQuickMatchCountdown(room) {
-  if (room.quickCountdownTimer) {
-    clearInterval(room.quickCountdownTimer);
-    room.quickCountdownTimer = null;
-  }
+  if (room.quickCountdownTimer) { clearInterval(room.quickCountdownTimer); room.quickCountdownTimer = null; }
 }
-
+function makeBot(room, index, team) {
+  const sp=spawnPos(team,index);
+  return {id:'bot_'+room.code+'_'+(index+1),name:['RAVEN','GHOST','VIPER','NOVA','TITAN','ZERO','FALCON','ECHO','BLAZE','ONYX'][index%10],
+    isBot:true,team,classId:'vanguard',characterId:'kaen',slot:'primary',x:sp.x,y:0,z:sp.z,vx:0,vy:0,vz:0,yaw:sp.yaw,
+    hp:150,maxHp:150,shield:25,alive:true,kills:0,deaths:0,fireCd:1.2+Math.random()*1.2,phase:Math.random()*Math.PI*2,respawnTimer:0};
+}
 function scheduleQuickMatchStart(room) {
-  if (!room || !room.quickMatch || room.phase !== 'lobby') return;
-  const connectedCount = Array.from(room.players.values()).filter((p) => p.connected).length;
-  if (connectedCount < MAX_PLAYERS) {
-    cancelQuickMatchCountdown(room);
-    return;
-  }
-  if (room.quickCountdownTimer) return;
-
-  let seconds = 3;
-  broadcast(room, { t: 'lobby_countdown', seconds, quickMatch: true });
-  room.quickCountdownTimer = setInterval(() => {
-    if (!rooms.has(room.code) || room.phase !== 'lobby') {
-      cancelQuickMatchCountdown(room);
-      return;
-    }
-    const activeCount = Array.from(room.players.values()).filter((p) => p.connected).length;
-    if (activeCount < MAX_PLAYERS) {
-      cancelQuickMatchCountdown(room);
-      broadcast(room, buildLobbyState(room));
-      return;
-    }
-    seconds -= 1;
-    if (seconds > 0) {
-      broadcast(room, { t: 'lobby_countdown', seconds, quickMatch: true });
-      return;
-    }
-    cancelQuickMatchCountdown(room);
-    startMatch(room);
-  }, 1000);
+  if(!room||!room.quickMatch||room.phase!=='lobby')return;
+  const connected=Array.from(room.players.values()).filter(p=>p.connected).length;
+  if(connected<2){cancelQuickMatchCountdown(room);return;}
+  if(room.quickCountdownTimer)return;
+  let seconds=20;
+  broadcast(room,{t:'quick_match_wait',seconds,humans:connected,minHumans:2,maxPlayers:MAX_PLAYERS});
+  room.quickCountdownTimer=setInterval(()=>{
+    if(!rooms.has(room.code)||room.phase!=='lobby'){cancelQuickMatchCountdown(room);return;}
+    const active=Array.from(room.players.values()).filter(p=>p.connected).length;
+    if(active<2){cancelQuickMatchCountdown(room);broadcast(room,buildLobbyState(room));return;}
+    seconds--;
+    if(seconds>0){if(seconds%5===0||seconds<=5)broadcast(room,{t:'quick_match_wait',seconds,humans:active,minHumans:2,maxPlayers:MAX_PLAYERS});return;}
+    cancelQuickMatchCountdown(room);startMatch(room);
+  },1000);
 }
-
 function startMatch(room) {
-  if (room.phase === 'playing') return;
-  cancelQuickMatchCountdown(room);
-  room.phase = 'playing';
-  room.teamScore = [0, 0];
-  room.matchEndsAt = Date.now() + 5 * 60 * 1000;
-
-  let bIdx = 0;
-  let rIdx = 0;
-  for (const p of room.players.values()) {
-    const sp = spawnPos(p.team, p.team === 0 ? bIdx++ : rIdx++);
-    p.x = sp.x; p.y = sp.y; p.z = sp.z; p.yaw = sp.yaw;
-    p.hp = p.maxHp; p.shield = 25; p.alive = true; p.kills = 0; p.deaths = 0;
+  if(room.phase==='playing')return;
+  cancelQuickMatchCountdown(room);room.phase='playing';room.teamScore=[0,0];room.matchEndsAt=Date.now()+5*60*1000;room.bots=new Map();
+  let bi=0,ri=0;
+  for(const p of room.players.values()){
+    const sp=spawnPos(p.team,p.team===0?bi++:ri++);
+    Object.assign(p,{x:sp.x,y:sp.y,z:sp.z,yaw:sp.yaw,vx:0,vy:0,vz:0,hp:p.maxHp,shield:25,alive:true,kills:0,deaths:0});
   }
-
-  broadcast(room, {
-    t: 'match_start',
-    roomCode: room.code,
-    mapId: room.mapId,
-    killLimit: room.killLimit,
-    teamScore: room.teamScore,
-    players: buildWorldState(room).players
-  });
+  let index=0;
+  while(room.players.size+room.bots.size<MAX_PLAYERS){
+    const blue=Array.from(room.players.values()).filter(p=>p.team===0).length+Array.from(room.bots.values()).filter(p=>p.team===0).length;
+    const red=room.players.size+room.bots.size-blue;
+    const team=blue<=red?0:1;const bot=makeBot(room,index++,team);room.bots.set(bot.id,bot);
+  }
+  broadcast(room,{t:'match_start',roomCode:room.code,mapId:room.mapId,killLimit:room.killLimit,teamScore:room.teamScore,
+    players:buildWorldState(room).players,botCount:room.bots.size,humanCount:room.players.size});
+}
+function damageCombatant(room,attacker,target,amount,meta={}) {
+  if(!target||!target.alive||attacker.team===target.team)return;
+  const damage=Math.max(1,Math.min(80,Number(amount)||22));let remaining=damage;
+  if((target.shield||0)>0){const absorbed=Math.min(target.shield,remaining);target.shield-=absorbed;remaining-=absorbed;}
+  target.hp=Math.max(0,target.hp-remaining);
+  broadcast(room,{t:'player_hit',shooterId:attacker.id,targetId:target.id,hp:target.hp,shield:target.shield||0,dmg:damage,headshot:!!meta.headshot,point:meta.point||null});
+  if(target.hp>0)return;
+  target.alive=false;target.deaths=(target.deaths||0)+1;attacker.kills=(attacker.kills||0)+1;room.teamScore[attacker.team]++;
+  broadcast(room,{t:'player_killed',killerId:attacker.id,killerName:attacker.name,killerKills:attacker.kills,
+    victimId:target.id,victimName:target.name,victimDeaths:target.deaths,headshot:!!meta.headshot,icon:'AR',weapon:meta.weapon||'AR',teamScore:room.teamScore});
+  if(room.teamScore[attacker.team]>=room.killLimit){endMatch(room);return;}
+  target.respawnTimer=4;
+}
+function updateQuickBots(room,dt) {
+  if(!room.bots||!room.bots.size||room.phase!=='playing')return;
+  const humans=Array.from(room.players.values()).filter(p=>p.connected),all=[...humans,...Array.from(room.bots.values())];
+  for(const bot of room.bots.values()){
+    if(!bot.alive){
+      bot.respawnTimer-=dt;
+      if(bot.respawnTimer<=0){const sp=spawnPos(bot.team,Math.floor(Math.random()*5));
+        Object.assign(bot,{x:sp.x,y:0,z:sp.z,yaw:sp.yaw,vx:0,vz:0,hp:bot.maxHp,shield:25,alive:true,fireCd:1});
+        broadcast(room,{t:'player_respawned',id:bot.id,...sp,hp:bot.hp,shield:bot.shield});}
+      continue;
+    }
+    const targets=all.filter(p=>p.alive&&p.team!==bot.team);
+    targets.sort((a,b)=>Math.hypot(a.x-bot.x,a.z-bot.z)-Math.hypot(b.x-bot.x,b.z-bot.z));
+    const target=targets[0];if(!target)continue;
+    const dx=target.x-bot.x,dz=target.z-bot.z,dist=Math.max(.001,Math.hypot(dx,dz)),nx=dx/dist,nz=dz/dist;
+    bot.yaw=Math.atan2(dx,dz);bot.phase+=dt*1.7;
+    const strafe=Math.sin(bot.phase)*.42,forward=dist>15?1:dist<7?-.35:0;
+    const mx=nx*forward-nz*strafe,mz=nz*forward+nx*strafe,ml=Math.max(.001,Math.hypot(mx,mz));
+    bot.vx=mx/ml*3.1;bot.vz=mz/ml*3.1;bot.x+=bot.vx*dt;bot.z+=bot.vz*dt;
+    bot.fireCd-=dt;
+    if(dist<42&&bot.fireCd<=0){
+      bot.fireCd=.48+Math.random()*.38;
+      const accuracy=Math.max(.24,.66-dist*.009);
+      if(Math.random()<accuracy&&Math.random()<.72)damageCombatant(room,bot,target,13+Math.floor(Math.random()*7),{weapon:'AR'});
+      broadcast(room,{t:'player_shoot',id:bot.id,classId:bot.classId,slot:'primary',origin:{x:bot.x,y:1.35,z:bot.z},dir:{x:nx,y:0,z:nz}});
+    }
+  }
 }
 
 function endMatch(room) {
   if (room.phase !== 'playing') return;
   room.phase = 'lobby';
+  cancelQuickMatchCountdown(room);
+  room.bots = new Map();
   for (const p of room.players.values()) p.ready = false;
   broadcast(room, { t: 'match_end', teamScore: room.teamScore });
   broadcast(room, buildLobbyState(room));
@@ -207,14 +213,13 @@ function getOrCreateRoom(code, hostPlayer, mapId = 'arena', killLimit = 25, quic
     teamScore: [0, 0],
     matchEndsAt: 0,
     players: new Map(),
+    bots: new Map(),
     loop: null
   };
   room.loop = setInterval(() => {
     if (room.phase !== 'playing') return;
-    if (Date.now() >= room.matchEndsAt) {
-      endMatch(room);
-      return;
-    }
+    if (Date.now() >= room.matchEndsAt) { endMatch(room); return; }
+    updateQuickBots(room, TICK_MS / 1000);
     broadcast(room, buildWorldState(room));
   }, TICK_MS);
   rooms.set(code, room);
@@ -422,58 +427,15 @@ wss.on('connection', (ws) => {
 
     if (msg.t === 'shoot') {
       broadcast(currentRoom, { ...msg, t: 'player_shoot', id: me.id }, me.id);
-      if (msg.hitTargetId && currentRoom.players.has(msg.hitTargetId)) {
-        const target = currentRoom.players.get(msg.hitTargetId);
-        if (target.alive && target.team !== me.team) {
-          const dmg = Math.min(150, Math.max(1, Number(msg.dmg) || 22));
-          let rem = dmg;
-          if (target.shield > 0) {
-            const abs = Math.min(target.shield, rem);
-            target.shield -= abs;
-            rem -= abs;
-          }
-          target.hp = Math.max(0, target.hp - rem);
-          broadcast(currentRoom, {
-            t: 'player_hit',
-            shooterId: me.id,
-            targetId: target.id,
-            hp: target.hp,
-            shield: target.shield,
-            dmg,
-            headshot: !!msg.headshot,
-            point: msg.point || null
-          });
-          if (target.hp <= 0) {
-            target.alive = false;
-            target.deaths += 1;
-            me.kills += 1;
-            currentRoom.teamScore[me.team] += 1;
-            broadcast(currentRoom, {
-              t: 'player_killed',
-              killerId: me.id,
-              killerName: me.name,
-              killerKills: me.kills,
-              victimId: target.id,
-              victimName: target.name,
-              victimDeaths: target.deaths,
-              headshot: !!msg.headshot,
-              icon: msg.icon || 'AR',
-              weapon: msg.weapon || 'AR',
-              teamScore: currentRoom.teamScore
-            });
-            if (currentRoom.teamScore[me.team] >= currentRoom.killLimit) {
-              endMatch(currentRoom);
-            } else {
-              setTimeout(() => {
-                if (!rooms.has(currentRoom.code) || currentRoom.phase !== 'playing') return;
-                const sp = spawnPos(target.team, Math.floor(Math.random() * 5));
-                target.x = sp.x; target.y = sp.y; target.z = sp.z; target.yaw = sp.yaw;
-                target.hp = target.maxHp; target.shield = 25; target.alive = true;
-                broadcast(currentRoom, { t: 'player_respawned', id: target.id, ...sp, hp: target.hp, shield: target.shield });
-              }, 4000);
-            }
-          }
-        }
+      const targets = [...currentRoom.players.values(), ...Array.from((currentRoom.bots || new Map()).values())];
+      const hits = Array.isArray(msg.hits) ? msg.hits.slice(0, 8) : (msg.hitTargetId ? [{ targetId: msg.hitTargetId }] : []);
+      for (const hit of hits) {
+        const target = targets.find(p => p.id === String(hit.targetId));
+        if (!target || !target.alive || target.team === me.team) continue;
+        const headshot = hit.part === 'head';
+        const damage = Number(hit.dmg) || (msg.slot === 'knife' ? 65 : (headshot ? 34 : 22));
+        damageCombatant(currentRoom, me, target, damage, { headshot, point: hit.point || null, weapon: msg.weapon || 'AR' });
+        if (currentRoom.phase !== 'playing') break;
       }
       return;
     }
