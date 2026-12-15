@@ -2263,6 +2263,7 @@ function localizeLanguageText(raw, lang) {
   }
   return out;
 }
+const PC_LANGUAGE_TEXT_SOURCE = new WeakMap();
 function applyLanguage(lang) {
   const selected = GAME_LANGUAGE_CODES.includes(lang) ? lang : 'ar';
   try {
@@ -2271,7 +2272,8 @@ function applyLanguage(lang) {
     while (walker.nextNode()) nodes.push(walker.currentNode);
     for (const node of nodes) {
       if (node.parentElement && node.parentElement.closest('script,style,noscript,textarea,code,pre')) continue;
-      node.nodeValue = localizeLanguageText(node.nodeValue, selected);
+      if (!PC_LANGUAGE_TEXT_SOURCE.has(node)) PC_LANGUAGE_TEXT_SOURCE.set(node, node.nodeValue);
+      node.nodeValue = localizeLanguageText(PC_LANGUAGE_TEXT_SOURCE.get(node), selected);
     }
     document.documentElement.lang = selected;
     document.documentElement.dir = selected === 'ar' ? 'rtl' : 'ltr';
