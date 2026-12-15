@@ -1490,223 +1490,39 @@ body.pubg-layout .streak-chip{font-size:8px}
 .store-equip-btn{padding:5px 12px;border-radius:8px;border:1px solid rgba(56,189,248,.5);background:rgba(14,165,233,.22);color:#e0f2fe;font-size:11.5px;font-weight:800;cursor:pointer;}
 .store-equip-btn:hover{background:rgba(14,165,233,.38);}
 
-
-/* ============================================================
-   ZEROVA COMMAND CENTER — main menu visual rebuild
-   Visual-only overrides: original game logic and controls remain intact.
-   ============================================================ */
-:root{
-  --accent:#38bdf8;
-  --accent-hot:#ef4444;
-  --accent-soft:rgba(56,189,248,.15);
-  --cyan:#7dd3fc;
+/* === STABILITY FIX: prevent hover transforms from making menu controls jitter === */
+button:hover,
+button:focus-visible,
+button:active,
+[role="button"]:hover,
+[role="button"]:focus-visible,
+[role="button"]:active,
+.class-card:hover,
+.map-card:hover,
+.weapon-card:hover,
+.char-pick-card:hover,
+.vault-item:hover,
+.avatar-opt:hover,
+.top-avatar-btn:hover,
+.vault-arrow-btn:hover,
+.vault-tab:hover,
+.menu-dance-dock .mdd-btn:hover,
+.tac-btn:hover,
+.dw-card:hover {
+  transform: none !important;
+  transition-property: background-color, border-color, color, box-shadow, filter, opacity !important;
 }
-#menu{
-  background:
-    radial-gradient(ellipse at 51% 47%,rgba(16,91,145,.15) 0%,rgba(6,13,25,.04) 35%,transparent 64%),
-    linear-gradient(90deg,rgba(3,8,17,.96) 0%,rgba(4,10,20,.83) 26%,rgba(4,10,20,.16) 52%,rgba(4,10,20,.17) 73%,rgba(3,8,17,.84) 100%),
-    linear-gradient(180deg,rgba(2,7,16,.72),transparent 18%,transparent 82%,rgba(2,7,16,.88));
+.icon-btn:hover svg,
+.icon-btn:focus-visible svg,
+.icon-btn:active svg {
+  transform: none !important;
 }
-.menu-top{
-  height:68px;padding:0 clamp(18px,2.7vw,42px);
-  border-bottom:1px solid rgba(56,189,248,.26);
-  background:linear-gradient(180deg,rgba(5,12,25,.96),rgba(5,12,25,.68));
-  box-shadow:0 10px 34px rgba(0,0,0,.42),inset 0 -1px 0 rgba(255,255,255,.035);
+/* Keep keyboard focus visible without moving the control. */
+button:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid rgba(56, 189, 248, .8);
+  outline-offset: 2px;
 }
-.menu-top>div:first-child{gap:15px}
-.menu-top>div:first-child .player-chip{order:1}
-.brand-small .zerova-mark{color:#06111f;margin-right:0;letter-spacing:0}
-.player-chip{
-  border-color:rgba(148,163,184,.25)!important;
-  background:linear-gradient(135deg,rgba(15,25,43,.94),rgba(5,12,23,.94));
-}
-.brand-small.zerova-brand{
-  order:0;gap:9px;transform:none;color:#f8fafc;letter-spacing:1.2px;
-}
-.zerova-mark{
-  width:36px;height:34px;display:grid;place-items:center;flex:0 0 36px;
-  clip-path:polygon(0 0,100% 0,100% 68%,28% 100%,0 100%,72% 31%,0 31%);
-  background:linear-gradient(145deg,#67e8f9,#0284c7 70%,#1d4ed8);
-  color:#06111f;font-family:Arial Black,Arial,sans-serif;font-size:21px;font-weight:1000;
-  filter:drop-shadow(0 4px 10px rgba(14,165,233,.3));
-}
-.zerova-word{display:flex;flex-direction:column;gap:1px;line-height:1}
-.zerova-word b{font-size:16px;letter-spacing:2px;color:#f8fafc}
-.zerova-word small{font-size:8px;letter-spacing:3px;color:#7dd3fc;font-weight:800}
-.menu-top-right{gap:8px}
-.icon-btn{border-color:rgba(56,189,248,.28);background:linear-gradient(155deg,rgba(15,31,54,.94),rgba(5,12,24,.96))}
-.menu-main{
-  flex:1 1 auto;min-height:0;align-items:center;
-  padding:clamp(12px,2.1vh,22px) clamp(18px,2.8vw,44px);
-  gap:clamp(18px,3vw,44px);overflow:auto;
-}
-.menu-left{
-  width:clamp(390px,31vw,470px);max-height:100%;min-height:0;
-  padding:18px 19px 14px;border-radius:18px;
-  border:1px solid rgba(56,189,248,.25);
-  background:linear-gradient(155deg,rgba(7,17,32,.86),rgba(5,10,20,.78));
-  box-shadow:0 22px 60px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.065);
-  backdrop-filter:blur(13px);overflow-y:auto;scrollbar-width:thin;
-  scrollbar-color:rgba(56,189,248,.45) rgba(255,255,255,.04);
-}
-.menu-left::-webkit-scrollbar{width:5px}
-.menu-left::-webkit-scrollbar-thumb{background:rgba(56,189,248,.42);border-radius:9px}
-.logo h1{
-  font-size:clamp(42px,4.15vw,66px);letter-spacing:-2.8px;
-  text-shadow:0 3px 0 rgba(0,0,0,.55),0 12px 32px rgba(0,0,0,.62);
-}
-.logo h1 span{
-  background:linear-gradient(180deg,#f8fafc 0%,#38bdf8 52%,#1d4ed8 100%);
-  -webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 3px 0 rgba(2,24,50,.7));
-}
-.logo-kicker{color:#9eb3c9;letter-spacing:2px}
-.logo-kicker i{color:#38bdf8}
-.logo-kicker:before{background:#38bdf8}
-.logo-ar{color:#d7e7f5;letter-spacing:2px}
-.logo-ar:after{background:linear-gradient(90deg,transparent,#38bdf8)}
-.menu-desc{font-size:12px;line-height:1.72;margin:9px 0 13px;color:#a9bdd0}
-.match-config{
-  grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0 6px;
-}
-.mc-item{
-  min-width:0;padding:8px 9px;border:1px solid rgba(148,163,184,.16);
-  border-radius:10px;background:linear-gradient(145deg,rgba(18,32,52,.76),rgba(7,15,28,.8));
-}
-.mc-item label{color:#91a9bf;font-size:10px}
-.mc-item select,.mc-item input{
-  min-width:0;max-width:100%;color:#f1f7fc;background:rgba(3,10,20,.75);
-  border:1px solid rgba(56,189,248,.2);border-radius:7px;
-}
-.menu-actions{
-  position:sticky;bottom:0;display:flex;flex-direction:column;gap:8px;
-  margin-top:12px;padding:10px;width:100%;z-index:8;
-  border:1px solid rgba(56,189,248,.27);border-radius:14px;
-  background:linear-gradient(180deg,rgba(5,14,28,.96),rgba(3,9,19,.98));
-  box-shadow:0 14px 34px rgba(0,0,0,.52);backdrop-filter:blur(14px);
-}
-.pubg-primary-stack{gap:7px}
-.menu-actions #playBtn{
-  min-height:60px;width:100%;flex:0 0 auto;border-radius:11px!important;
-  clip-path:none;color:#fff;font-weight:900;
-  background:linear-gradient(110deg,#fb334f 0%,#d51d3d 55%,#991b35 100%);
-  border:1px solid rgba(255,160,175,.58);
-  box-shadow:0 9px 26px rgba(225,29,72,.28),inset 0 1px 0 rgba(255,255,255,.24);
-}
-.menu-actions #playBtn:hover{box-shadow:0 13px 32px rgba(225,29,72,.4),inset 0 1px 0 rgba(255,255,255,.3)}
-.menu-actions #playBtn .play-text{font-size:21px;letter-spacing:2px;color:#fff}
-.menu-actions #playBtn .play-text small{color:rgba(255,255,255,.78)}
-.menu-actions #roomWifiBtn{
-  min-height:43px;border-radius:10px;clip-path:none;
-  background:linear-gradient(110deg,rgba(14,116,144,.48),rgba(30,64,175,.3));
-  border-color:rgba(56,189,248,.45);color:#e0f2fe;
-}
-.menu-tier-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-.menu-actions .tac-btn{
-  min-width:0;min-height:42px;padding:0 5px;border-radius:9px;
-  background:linear-gradient(150deg,rgba(20,39,64,.94),rgba(7,14,27,.98));
-}
-.menu-actions .tac-btn svg{flex:0 0 auto}
-.menu-actions .tac-btn span{white-space:nowrap}
-.menu-actions .tier-gold{border-color:rgba(250,204,21,.36)}
-.menu-actions .tier-cyan{border-color:rgba(56,189,248,.4)}
-.menu-actions .tier-violet{border-color:rgba(167,139,250,.35)}
-.menu-actions .tac-btn:hover{transform:translateY(-2px);border-color:#7dd3fc}
-.menu-stats{border-color:rgba(56,189,248,.2);margin-top:12px;padding-top:10px}
-.menu-stats b{color:#eaf7ff}
-.menu-stats .best-class b{color:#7dd3fc}
-.menu-right{
-  flex:0 0 clamp(285px,23vw,350px);width:clamp(285px,23vw,350px);
-  min-width:0;align-items:stretch;justify-content:center;gap:10px;
-  padding:0;align-self:center;
-}
-.preview-tag{color:rgba(125,211,252,.62);right:8px;top:-8px}
-.loadout-card{
-  width:100%;padding:17px 17px 15px;border-radius:16px;clip-path:none;
-  border:1px solid rgba(56,189,248,.28);
-  background:linear-gradient(155deg,rgba(8,20,37,.9),rgba(5,11,22,.88));
-  box-shadow:0 20px 52px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.06);
-}
-.loadout-card:before{background:linear-gradient(90deg,#38bdf8,rgba(56,189,248,0) 80%)}
-.loadout-head h2{color:#f8fafc}
-.preview-ar{color:#7dd3fc}
-.weapon-type{color:#7dd3fc;border-color:rgba(56,189,248,.38)}
-.stat-segs i.on{background:linear-gradient(90deg,#2563eb,#38bdf8);box-shadow:0 0 8px rgba(56,189,248,.3)}
-.controls-hint{
-  width:100%;border-radius:14px;border-color:rgba(56,189,248,.18);
-  background:rgba(5,13,25,.78);box-shadow:0 12px 30px rgba(0,0,0,.28);
-}
-.hint-title{color:#7dd3fc;border-color:rgba(56,189,248,.18)}
-.menu-foot{border-top-color:rgba(56,189,248,.2);background:rgba(3,8,17,.8)}
-.menu-foot>span:first-child{color:#8ebbd6}
-@media (max-height:820px) and (min-width:881px){
-  .menu-top{height:60px}
-  .menu-main{padding:10px 28px 8px;gap:24px}
-  .menu-left{padding:13px 15px 10px}
-  .logo h1{font-size:clamp(38px,3.8vw,58px)}
-  .menu-desc{font-size:11px;margin:7px 0 9px}
-  .match-config{gap:6px;margin:7px 0 4px}
-  .mc-item{padding:6px 7px}
-  .menu-actions{margin-top:8px;padding:8px}
-  .menu-actions #playBtn{min-height:52px}
-  .menu-actions .tac-btn{min-height:37px}
-  .menu-stats{margin-top:8px;padding-top:7px}
-  .loadout-card{padding:12px 14px}
-  .loadout-card p{min-height:28px;margin:7px 0}
-  .controls-hint{padding:8px 11px}
-  .hint-grid{gap:4px 8px}
-  .menu-foot{height:30px}
-}
-@media (max-height:700px) and (min-width:881px){
-  .menu-desc,.menu-stats,.controls-hint{display:none}
-  .menu-main{padding-top:7px;padding-bottom:7px}
-  .menu-left{padding:10px 13px}
-  .logo h1{font-size:clamp(34px,3.4vw,50px)}
-  .match-config{margin:6px 0 2px}
-  .menu-actions{margin-top:6px;padding:7px}
-}
-@media (max-width:1180px) and (min-width:881px){
-  .menu-left{width:clamp(370px,37vw,450px)}
-  .menu-right{flex-basis:285px;width:285px}
-  .menu-main{padding-left:20px;padding-right:20px;gap:18px}
-}
-@media (max-width:880px){
-  .menu-main{flex-direction:column;align-items:stretch;gap:14px;padding:14px 18px 18px}
-  .menu-left{width:100%;max-width:680px;max-height:none;overflow:visible;align-self:center;padding:15px}
-  .menu-right{width:100%;max-width:680px;flex:0 0 auto;align-self:center;flex-direction:row;align-items:stretch;gap:10px}
-  .loadout-card{flex:1;width:auto}
-  .controls-hint{flex:1;width:auto}
-  .menu-actions{position:relative;bottom:auto}
-}
-@media (max-width:720px){
-  .menu-top{height:58px;padding:0 10px}
-  .menu-top>div:first-child{gap:8px}
-  .zerova-mark{width:30px;height:29px;flex-basis:30px;font-size:17px}
-  .zerova-word b{font-size:13px}
-  .zerova-word small{font-size:7px;letter-spacing:2px}
-  .brand-small.zerova-brand{gap:6px}
-  .player-chip{gap:5px;padding:0 7px;height:38px}
-  .player-chip input{width:76px;font-size:11px}
-  .chip-tag{font-size:8px;padding:3px 5px}
-  .menu-top-right{gap:5px}
-  .icon-btn{width:36px;height:36px}
-  .menu-main{padding:12px 10px 18px}
-  .menu-left{padding:13px 12px;border-radius:14px}
-  .logo h1{font-size:clamp(38px,10vw,58px)}
-  .match-config{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .menu-actions{padding:8px;gap:7px}
-  .menu-tier-row{gap:5px}
-  .menu-actions .tac-btn{font-size:10px;gap:4px;padding:0 3px}
-  .menu-right{flex-direction:column}
-  .controls-hint{display:none}
-  .menu-stats{display:none}
-  .menu-desc{display:block}
-}
-@media (max-width:380px){
-  .menu-tier-row{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .menu-actions .tac-btn{min-height:38px}
-}
-
 </style>
 </head>
 <body>
@@ -1742,10 +1558,7 @@ body.pubg-layout .streak-chip{font-size:8px}
           <input id="nameInput" maxlength="14" value="PLAYER" spellcheck="false" autocomplete="off" aria-label="اسم اللاعب">
           <span class="chip-edit">✎</span>
         </div>
-        <div class="brand-small zerova-brand" dir="ltr" aria-label="ZEROVA TECHNOLOGY">
-          <span class="zerova-mark">Z</span>
-          <span class="zerova-word"><b>ZEROVA</b><small>TECHNOLOGY</small></span>
-        </div>
+        <div class="brand-small" dir="ltr">SA<span>//</span><b>STRIKE ARENA</b></div>
       </div>
       <div class="menu-top-right">
         <button class="icon-btn" id="soundBtn" title="الصوت / كتم" aria-label="الصوت"><svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
