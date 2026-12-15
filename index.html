@@ -10610,6 +10610,8 @@ function updatePlayerMovement(game, dt) {
     p.hp = Math.min(p.maxHp || 100, p.hp + 34 * (ctraits.regenMult || 1) * dt);
   }
   const keys = Input.keys;
+  // Resolve key bindings before the first use (avoid temporal-dead-zone ReferenceError).
+  const kb = settings.keybinds || DEFAULT_SETTINGS.keybinds;
   const pad = pollGamepad(game, dt);
   const crouchPressed = !!(keys['ControlLeft'] || keys['ControlRight'] || keys[kb.crouch || 'KeyC'] || Input.touchCrouch || pad.crouch);
   if (settings.toggleCrouch) {
@@ -10633,7 +10635,6 @@ function updatePlayerMovement(game, dt) {
   p._prevCrouch = p.crouch;
   p.slideCd = Math.max(0, (p.slideCd || 0) - dt);
   if ((p.slideT || 0) > 0) p.slideT -= dt;
-  const kb = settings.keybinds || DEFAULT_SETTINGS.keybinds;
   const keyFwd = (keys[kb.forward || 'KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys[kb.backward || 'KeyS'] || keys['ArrowDown'] ? 1 : 0);
   const keySide = (keys[kb.right || 'KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys[kb.left || 'KeyA'] || keys['ArrowLeft'] ? 1 : 0);
   const fwd = clamp(keyFwd + (Input.touchMoveY || 0) + pad.f, -1, 1);
