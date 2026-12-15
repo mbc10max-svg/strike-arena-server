@@ -1,10 +1,15 @@
 {
-  "name": "strike-arena-multiplayer-server",
+  "name": "strike-arena-server",
   "version": "1.0.0",
-  "private": true,
-  "description": "WebSocket room relay for STRIKE ARENA 5v5 browser multiplayer",
+  "description": "STRIKE ARENA Multiplayer WebSocket Server",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=18" },
-  "dependencies": { "ws": "^8.18.0" }
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
 }
