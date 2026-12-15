@@ -1745,20 +1745,16 @@ body.pubg-layout .streak-chip{font-size:8px}
       <div class="setting-row">
         <label>اللغة <b id="langVal">العربية</b></label>
         <select class="setting-select" id="langSelect">
-          <optgroup label="متاحة الآن / Available now">
-            <option value="ar">العربية</option>
-            <option value="en">English</option>
-          </optgroup>
-          <optgroup label="قريباً / Coming soon — translations in progress">
-            <option value="zh-CN" disabled>简体中文</option>
-            <option value="es" disabled>Español</option>
-            <option value="hi" disabled>हिन्दी</option>
-            <option value="fr" disabled>Français</option>
-            <option value="pt-BR" disabled>Português</option>
-            <option value="ru" disabled>Русский</option>
-            <option value="ja" disabled>日本語</option>
-            <option value="de" disabled>Deutsch</option>
-          </optgroup>
+          <option value="ar">العربية</option>
+          <option value="en">English</option>
+          <option value="zh-CN">简体中文</option>
+          <option value="es">Español</option>
+          <option value="hi">हिन्दी</option>
+          <option value="fr">Français</option>
+          <option value="pt-BR">Português (Brasil)</option>
+          <option value="ru">Русский</option>
+          <option value="ja">日本語</option>
+          <option value="de">Deutsch</option>
         </select>
       </div>
       <div class="setting-row">
@@ -2042,6 +2038,7 @@ body.pubg-layout .streak-chip{font-size:8px}
 
   <div id="fade" class="fade"></div>
 </div>
+<script src="languages.js"></script>
 <script>
 console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
@@ -2163,20 +2160,34 @@ settings.quality = ['auto', 'low', 'high'].includes(settings.quality) ? settings
 settings.crossColor = ['#ffffff', '#3dff7a', '#ff4655', '#3fd6ff'].includes(settings.crossColor) ? settings.crossColor : '#ffffff';
 settings.particles = savedStore.settings && savedStore.settings.particles !== undefined ? !!savedStore.settings.particles : true;
 settings.shadowRes = ['high', 'low'].includes(settings.shadowRes) ? settings.shadowRes : 'high';
-// Only languages with complete UI dictionaries can be selected.
+const GAME_LANGUAGE_CODES = ['ar', 'en', 'zh-CN', 'es', 'hi', 'fr', 'pt-BR', 'ru', 'ja', 'de'];
+const GAME_LANGUAGE_LABELS = {
+  ar: 'العربية', en: 'English', 'zh-CN': '简体中文', es: 'Español',
+  hi: 'हिन्दी', fr: 'Français', 'pt-BR': 'Português (Brasil)', ru: 'Русский',
+  ja: '日本語', de: 'Deutsch'
+};
+function getLanguageLabel(code) { return GAME_LANGUAGE_LABELS[code] || GAME_LANGUAGE_LABELS.ar; }
 function detectBrowserGameLanguage() {
   try {
-    const first = (navigator.languages && navigator.languages[0]) || navigator.language || 'ar';
-    const primary = String(first).toLowerCase();
-    if (primary.startsWith('en')) return 'en';
-    if (primary.startsWith('ar')) return 'ar';
+    const choices = Array.isArray(navigator.languages) && navigator.languages.length ? navigator.languages : [navigator.language || 'ar'];
+    for (const choice of choices) {
+      const locale = String(choice || '').toLowerCase();
+      if (locale.startsWith('ar')) return 'ar';
+      if (locale.startsWith('en')) return 'en';
+      if (locale.startsWith('zh')) return 'zh-CN';
+      if (locale.startsWith('es')) return 'es';
+      if (locale.startsWith('hi')) return 'hi';
+      if (locale.startsWith('fr')) return 'fr';
+      if (locale.startsWith('pt')) return 'pt-BR';
+      if (locale.startsWith('ru')) return 'ru';
+      if (locale.startsWith('ja')) return 'ja';
+      if (locale.startsWith('de')) return 'de';
+    }
   } catch (e) {}
-  return 'ar'; // Arabic is the safe fallback until other translations are complete.
+  return 'ar';
 }
 const savedLanguagePreference = savedStore.settings && savedStore.settings.lang;
-settings.lang = ['ar', 'en'].includes(savedLanguagePreference)
-  ? savedLanguagePreference
-  : detectBrowserGameLanguage();
+settings.lang = GAME_LANGUAGE_CODES.includes(savedLanguagePreference) ? savedLanguagePreference : detectBrowserGameLanguage();
 const IS_ANDROID_DEVICE = /Android/i.test(navigator.userAgent) || !!(window.StrikeBridge && window.StrikeBridge.startLocalRoom);
 window.__SA_ANDROID__ = IS_ANDROID_DEVICE;
 function isStrongAndroidDevice() {
@@ -2230,27 +2241,45 @@ const LANG_DICT = {
   'عالية (2048)': 'High (2048)', 'منخفضة (1024) — أسرع': 'Low (1024) — Faster',
   'أبيض': 'White', 'أخضر': 'Green', 'أحمر': 'Red', 'سماوي': 'Cyan', 'العربية': 'Arabic'
 };
+function localizeLanguageText(raw, lang) {
+  if (!raw || typeof raw !== 'string' || lang === 'ar') return raw;
+  let english = raw;
+  for (const key of Object.keys(LANG_DICT).sort((a, b) => b.length - a.length)) {
+    const escaped = key.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
+    english = english.replace(new RegExp('(?<![\\u0600-\\u06FF])' + escaped + '(?![\\u0600-\\u06FF])', 'gu'), LANG_DICT[key]);
+  }
+  if (lang === 'en') return english;
+  const pack = window.SA_LANGUAGE_PACKS && window.SA_LANGUAGE_PACKS[lang];
+  if (!pack) return english;
+  const trimmed = english.trim();
+  if (Object.prototype.hasOwnProperty.call(pack, trimmed)) {
+    const at = english.indexOf(trimmed);
+    return english.slice(0, at) + pack[trimmed] + english.slice(at + trimmed.length);
+  }
+  let out = english;
+  for (const key of Object.keys(pack).sort((a, b) => b.length - a.length)) {
+    const escaped = key.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp('(?<![A-Za-z0-9])' + escaped + '(?![A-Za-z0-9])', 'gu'), pack[key]);
+  }
+  return out;
+}
 function applyLanguage(lang) {
-  const selected = lang === 'en' ? 'en' : 'ar';
+  const selected = GAME_LANGUAGE_CODES.includes(lang) ? lang : 'ar';
   try {
-    const rev = {};
-    for (const k in LANG_DICT) rev[LANG_DICT[k]] = k;
-    const map = selected === 'en' ? LANG_DICT : rev;
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const nodes = [];
     while (walker.nextNode()) nodes.push(walker.currentNode);
-    for (const n of nodes) {
-      const raw = n.nodeValue;
-      const key = raw.trim();
-      if (map[key] !== undefined) n.nodeValue = raw.replace(key, map[key]);
+    for (const node of nodes) {
+      if (node.parentElement && node.parentElement.closest('script,style,noscript,textarea,code,pre')) continue;
+      node.nodeValue = localizeLanguageText(node.nodeValue, selected);
     }
     document.documentElement.lang = selected;
-    document.documentElement.dir = selected === 'en' ? 'ltr' : 'rtl';
-    if (document.body) document.body.dir = selected === 'en' ? 'ltr' : 'rtl';
-    const selector = document.getElementById('langSelect');
-    if (selector) selector.value = selected;
+    document.documentElement.dir = selected === 'ar' ? 'rtl' : 'ltr';
+    if (document.body) document.body.dir = selected === 'ar' ? 'rtl' : 'ltr';
+    const select = document.getElementById('langSelect');
+    if (select) select.value = selected;
     const label = document.getElementById('langVal');
-    if (label) label.textContent = selected === 'en' ? 'English' : 'العربية';
+    if (label) label.textContent = getLanguageLabel(selected);
   } catch (e) {
     console.warn('Language update failed:', e);
   }
@@ -13071,7 +13100,7 @@ function syncSettingsInputs() {
   if ($('botsSelect')) $('botsSelect').value = String(settings.botCount);
   if ($('modeSelect')) $('modeSelect').value = settings.gameMode || 'ffa';
   if ($('langSelect')) $('langSelect').value = settings.lang || 'ar';
-  if ($('langVal')) $('langVal').textContent = settings.lang === 'en' ? 'English' : 'العربية';
+  if ($('langVal')) $('langVal').textContent = getLanguageLabel(settings.lang);
   if ($('shadowResSelect')) $('shadowResSelect').value = settings.shadowRes || 'high';
   if ($('shadowResVal')) $('shadowResVal').textContent = settings.shadowRes === 'low' ? 'منخفضة' : 'عالية';
   setToggle('particlesToggle', settings.particles !== false);
@@ -13313,7 +13342,7 @@ function bindUI() {
   });
   if ($('langSelect')) $('langSelect').addEventListener('change', (e) => {
     const requestedLanguage = e.target.value;
-    if (!['ar', 'en'].includes(requestedLanguage)) {
+    if (!GAME_LANGUAGE_CODES.includes(requestedLanguage)) {
       e.target.value = settings.lang || 'ar';
       return;
     }
