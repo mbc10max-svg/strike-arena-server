@@ -1735,6 +1735,7 @@ button:focus-visible,
           <div class="menu-tier-row">
             <button type="button" id="vaultBtn" class="tac-btn tier-gold tactical-shine"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="12" r="3.2"/><path d="M12 8.8V7M12 17v-1.8M8.8 12H7M17 12h-1.8"/></svg><span>الخزنة</span></button>
             <button type="button" id="storeBtn" class="tac-btn tier-cyan tactical-shine"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg><span>المتجر</span></button>
+            <div class="sa-menu-wallet" title="رصيد العملات داخل اللعبة">🪙 <b id="menuCoinAmount">500</b></div>
             <button type="button" id="openDanceWheelBtn" class="tac-btn tier-violet tactical-shine"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span id="dockDanceName">الرقصات</span></button>
           </div>
           <div class="menu-tier-row">
@@ -2048,7 +2049,12 @@ button:focus-visible,
     <div class="modal-card wide">
       <button class="modal-close" data-close="storeModal" aria-label="إغلاق">✕</button>
       <div class="modal-kicker" dir="ltr">// STRIKE ARENA STORE</div>
-      <h3>المتجر — عروض وحزم حصرية</h3>
+      <h3>المتجر — اشترِ المظاهر بعملات المعارك</h3>
+      <div class="sa-store-wallet">
+        <div class="sa-wallet-balance"><span>رصيدك الحالي</span><strong>🪙 <b id="storeCoinBalance">500</b></strong></div>
+        <button type="button" class="sa-reward-ad-btn" id="storeRewardAdBtn">شاهد إعلاناً اختيارياً واحصل على +50 عملة</button>
+        <small id="storeAdStatus">المكافأة تُضاف بعد مشاهدة الإعلان بالكامل. حد يومي: مرتان.</small>
+      </div>
       <div class="store-grid" id="storeGrid"></div>
       <div class="modal-actions">
         <button class="ghost-btn" id="storeOpenVaultBtn" type="button">فتح الخزنة الكاملة</button>
@@ -2841,6 +2847,13 @@ const DEFAULT_META = {
   totalDeaths: 0,
   achievements: {},
   lastDaily: '',
+  coins: 500,
+  coinTotalEarned: 0,
+  coinTotalSpent: 0,
+  lastCoinDaily: '',
+  rewardAdDate: '',
+  rewardAdCount: 0,
+  ownedItems: null,
   account: null
 };
 function loadJSON(key, fallback) {
@@ -2863,6 +2876,18 @@ meta.xp = Math.max(0, Math.floor(Number(meta.xp) || 0));
 meta.totalHeadshots = Math.max(0, Math.floor(Number(meta.totalHeadshots) || 0));
 meta.totalDeaths = Math.max(0, Math.floor(Number(meta.totalDeaths) || 0));
 meta.achievements = Object.assign({}, meta.achievements || {});
+// Wallet migration: grant existing saves a starter balance and preserve equipped cosmetics.
+meta.coins = Math.max(0, Math.floor(Number(meta.coins === undefined ? 500 : meta.coins) || 0));
+meta.coinTotalEarned = Math.max(0, Math.floor(Number(meta.coinTotalEarned) || 0));
+meta.coinTotalSpent = Math.max(0, Math.floor(Number(meta.coinTotalSpent) || 0));
+meta.ownedItems = Object.assign({
+  'outfit:shadow': true,
+  'armor:light': true,
+  'wskin:obsidian': true
+}, meta.ownedItems || {});
+if (settings.outfitId) meta.ownedItems['outfit:' + settings.outfitId] = true;
+if (settings.armorSkinId) meta.ownedItems['armor:' + settings.armorSkinId] = true;
+if (settings.weaponSkinId) meta.ownedItems['wskin:' + settings.weaponSkinId] = true;
 settings.name = sanitizeName(settings.name);
 settings.volume = clamp(Number(settings.volume) || 0, 0, 100);
 settings.sensitivity = clamp(Number(settings.sensitivity) || 1, 0.2, 2.5);
@@ -13503,6 +13528,11 @@ function finishMatch(game) {
   {
     const placementNow = rows.findIndex((r) => r.isPlayer) + 1;
     awardXp(game, 40 + (placementNow === 1 ? 120 : (placementNow <= 3 ? 60 : 20)) + p.kills * 5 + (game.headshots || 0) * 10, true);
+    const coinPayout = 30 + (Math.max(0, p.kills) * 8) + (placementNow === 1 ? 100 : (placementNow <= 3 ? 40 : 0));
+    meta.coins = Math.max(0, Number(meta.coins) || 0) + coinPayout;
+    meta.coinTotalEarned = (meta.coinTotalEarned || 0) + coinPayout;
+    game.coinsEarned = coinPayout;
+    stats.coinsEarned = coinPayout;
     stats.xpEarned = game.xpEarned || 0;
     stats.level = xpLevel(meta.xp).level;
     game._won = (placementNow === 1);
@@ -15448,9 +15478,17 @@ function updateMenu() {
   const fav = CLASS_MAP[favoriteClassId()] || CLASSES[0];
   $('statClass').textContent = fav.name;
   if ($('chipLevel')) $('chipLevel').textContent = 'LV ' + xpLevel(meta.xp).level;
+  if ($('menuCoinAmount')) $('menuCoinAmount').textContent = Math.floor(meta.coins || 0).toLocaleString();
   try {
     const today = new Date().toISOString().slice(0, 10);
     if (meta.lastDaily !== today) { meta.lastDaily = today; awardXp(null, 100, true); window.__dailyPending = true; persist(); }
+    if (meta.lastCoinDaily !== today) {
+      meta.lastCoinDaily = today;
+      meta.coins = Math.max(0, Number(meta.coins) || 0) + 100;
+      meta.coinTotalEarned = (meta.coinTotalEarned || 0) + 100;
+      window.__dailyCoinsPending = 100;
+      persist();
+    }
   } catch (e) {}
   if ($('classCount')) $('classCount').textContent = CLASSES.length + ' CLASSES';
   $('hudLimit').textContent = '30';
@@ -16680,42 +16718,41 @@ function bindUI() {
 
   function renderStoreModal() {
     const grid = $('storeGrid');
-    if (!grid) return;
-    const offers = [
-      { title: 'حزمة الفرعون الذهبي', desc: 'بدلة الفرعون + سلاح ذهب ملكي + إطار ذهبي', tag: 'عرض خاص', kind: 'outfit', id: 'gold' },
-      { title: 'مجموعة النيون السيبراني', desc: 'بدلة نيون 2099 + سلاح سايبر + رقصة روبوت', tag: 'الأكثر طلباً', kind: 'outfit', id: 'cyber' },
-      { title: 'حزمة التنين القرمزي', desc: 'درع قرمزي + سلاح ناري + إطار لهب', tag: 'أسطوري', kind: 'weapon', id: 'crimson' },
-      { title: 'حزمة الرقص العالمية', desc: 'تفعيل رقصة الانزلاق القمري مع المؤثرات', tag: 'موسيقى', kind: 'dance', id: 'moonwalk' },
-      { title: 'درع الطاقة المتقدم', desc: 'درع طاقة نيون متوهج للمعارك', tag: 'نخبة', kind: 'armor', id: 'neon' },
-      { title: 'إطار المجرة الأسطوري', desc: 'إطار ملف شخصي متألق بلون البلازما', tag: 'جديد', kind: 'frame', id: 'galaxy' }
-    ];
-    grid.innerHTML = offers.map((o, idx) => `
-      <div class="store-card">
-        <span class="store-badge">${o.tag}</span>
-        <h4>${o.title}</h4>
-        <p>${o.desc}</p>
-        <div class="store-foot">
-          <button type="button" class="store-equip-btn" data-sidx="${idx}">تجربة وتجهيز</button>
+    if (!grid || !window.SAMonetization) return;
+    const offers = window.SAMonetization.catalog();
+    grid.innerHTML = offers.map((o) => {
+      const owned = window.SAMonetization.isOwned(o.kind, o.id);
+      const selected = window.SAMonetization.isEquipped(o.kind, o.id);
+      const title = localizeLanguageText(o.name, activeLanguage);
+      const desc = localizeLanguageText(o.desc, activeLanguage);
+      const rarity = localizeLanguageText(o.rarityLabel, activeLanguage);
+      return `
+        <div class="store-card">
+          <span class="store-badge">${rarity}</span>
+          <h4>${title}</h4>
+          <p>${desc}</p>
+          <div class="store-foot sa-store-foot">
+            <strong class="sa-item-price">${owned ? (selected ? 'مُجهّز ✓' : 'مملوك ✓') : '🪙 ' + o.price}</strong>
+            <button type="button" class="store-equip-btn" data-buy-kind="${o.kind}" data-buy-id="${o.id}" ${owned && selected ? 'disabled' : ''}>${owned ? (selected ? 'مُجهّز' : 'تجهيز') : 'شراء'}</button>
+          </div>
         </div>
-      </div>
-    `).join('');
-    grid.querySelectorAll('.store-equip-btn').forEach((b) => {
-      b.addEventListener('click', () => {
-        const o = offers[Number(b.dataset.sidx)];
-        if (!o) return;
-        if (o.kind === 'outfit') settings.outfitId = o.id;
-        else if (o.kind === 'weapon') settings.weaponSkinId = o.id;
-        else if (o.kind === 'armor') settings.armorSkinId = o.id;
-        else if (o.kind === 'dance') settings.danceId = o.id;
-        else if (o.kind === 'frame') settings.avatarFrame = o.id;
-        persist();
-        setShowroomClass(settings.classId);
-        syncAvatarUI();
-        syncMenuDanceDock();
-        AudioSys.uiClick();
-        uiActionHint('تم تجهيز: ' + o.title, 1500);
+      `;
+    }).join('');
+    if ($('storeCoinBalance')) $('storeCoinBalance').textContent = Math.floor(meta.coins || 0).toLocaleString();
+    if ($('storeRewardAdBtn')) $('storeRewardAdBtn').onclick = () => window.SAMonetization.requestRewardedCoins();
+    grid.querySelectorAll('[data-buy-kind]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const result = window.SAMonetization.buy(button.dataset.buyKind, button.dataset.buyId);
+        if (result && result.ok) {
+          setShowroomClass(settings.classId);
+          syncAvatarUI();
+          syncMenuDanceDock();
+          AudioSys.uiClick();
+          renderStoreModal();
+        }
       });
     });
+    window.SAMonetization.updateWalletUI();
   }
   if ($('storeBtn')) $('storeBtn').addEventListener('click', () => { renderStoreModal(); openModal('storeModal'); });
   if ($('storeOpenVaultBtn')) $('storeOpenVaultBtn').addEventListener('click', () => { closeModal('storeModal'); renderVaultTab('characters'); openModal('vaultModal'); setTimeout(startVault3D, 40); });
@@ -16810,7 +16847,8 @@ function bindUI() {
   $('againBtn').addEventListener('click', () => {
     const id = App.game ? App.game.classId : settings.classId;
     AudioSys.uiClick();
-    startMatch(id);
+    if (window.SAMonetization) window.SAMonetization.playNextMatch(() => startMatch(id));
+    else startMatch(id);
   });
   $('menuBtn').addEventListener('click', () => returnToMenu());
 
@@ -18029,6 +18067,7 @@ function uiEndMatch(data) {
     ['BEST STREAK', data.stats.bestStreak || 0],
     ['CLASS', (App.game && App.game.def ? App.game.def.name : settings.classId.toUpperCase())],
     ['XP +', '+' + (data.stats.xpEarned || 0)],
+    ['COINS +', '+' + (data.stats.coinsEarned || 0)],
     ['LEVEL', data.stats.level || 1]
   ].map(([label, value]) =>
     `<div class="es"><b>${value}</b><span>${label}</span></div>`
@@ -18092,5 +18131,7 @@ if (document.readyState === 'loading') {
 }
 
 </script>
+<script src="monetization-config.js"></script>
+<script src="monetization.js"></script>
 </body>
 </html>
