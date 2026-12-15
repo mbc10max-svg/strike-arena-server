@@ -2267,18 +2267,112 @@ function localizeLanguageText(raw, lang) {
   }
   return out;
 }
+
 const PC_LANGUAGE_TEXT_SOURCE = new WeakMap();
+const PC_LANGUAGE_TEXT_RENDERED = new WeakMap();
+const PC_LANGUAGE_ATTR_SOURCE = new WeakMap();
+const PC_LANGUAGE_ATTR_RENDERED = new WeakMap();
+const PC_LANGUAGE_ATTRIBUTES = ['title', 'placeholder', 'aria-label', 'alt'];
+let PC_ACTIVE_LANGUAGE = 'ar';
+let PC_LANGUAGE_OBSERVER = null;
+
+function renderPCTextNode(node, lang) {
+  if (!node || node.nodeType !== Node.TEXT_NODE) return;
+  const parent = node.parentElement;
+  if (parent && parent.closest('script,style,noscript,textarea,code,pre')) return;
+  const current = node.nodeValue;
+  if (!PC_LANGUAGE_TEXT_SOURCE.has(node)) {
+    PC_LANGUAGE_TEXT_SOURCE.set(node, current);
+  } else if (PC_LANGUAGE_TEXT_RENDERED.has(node) && current !== PC_LANGUAGE_TEXT_RENDERED.get(node)) {
+    // The game changed this text after rendering; keep its new source value.
+    PC_LANGUAGE_TEXT_SOURCE.set(node, current);
+  }
+  const rendered = localizeLanguageText(PC_LANGUAGE_TEXT_SOURCE.get(node), lang);
+  if (current !== rendered) node.nodeValue = rendered;
+  PC_LANGUAGE_TEXT_RENDERED.set(node, rendered);
+}
+
+function renderPCAttributes(element, lang) {
+  if (!element || element.nodeType !== Node.ELEMENT_NODE) return;
+  let sources = PC_LANGUAGE_ATTR_SOURCE.get(element);
+  let renderedValues = PC_LANGUAGE_ATTR_RENDERED.get(element);
+  if (!sources) {
+    sources = {};
+    PC_LANGUAGE_ATTR_SOURCE.set(element, sources);
+  }
+  if (!renderedValues) {
+    renderedValues = {};
+    PC_LANGUAGE_ATTR_RENDERED.set(element, renderedValues);
+  }
+  for (const attribute of PC_LANGUAGE_ATTRIBUTES) {
+    const current = element.getAttribute(attribute);
+    if (current === null) continue;
+    if (sources[attribute] === undefined) {
+      sources[attribute] = current;
+    } else if (renderedValues[attribute] !== undefined && current !== renderedValues[attribute]) {
+      sources[attribute] = current;
+    }
+    const rendered = localizeLanguageText(sources[attribute], lang);
+    if (current !== rendered) element.setAttribute(attribute, rendered);
+    renderedValues[attribute] = rendered;
+  }
+}
+
+function translatePCTree(root, lang) {
+  if (!root) return;
+  if (root.nodeType === Node.TEXT_NODE) {
+    renderPCTextNode(root, lang);
+    return;
+  }
+  if (root.nodeType !== Node.ELEMENT_NODE && root !== document) return;
+  if (root.nodeType === Node.ELEMENT_NODE) renderPCAttributes(root, lang);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) renderPCTextNode(walker.currentNode, lang);
+  const attributeElements = root === document
+    ? document.querySelectorAll('[title],[placeholder],[aria-label],[alt]')
+    : root.querySelectorAll ? root.querySelectorAll('[title],[placeholder],[aria-label],[alt]') : [];
+  for (const element of attributeElements) renderPCAttributes(element, lang);
+}
+
+function initPCLanguageObserver() {
+  if (PC_LANGUAGE_OBSERVER || typeof MutationObserver === 'undefined' || !document.body) return;
+  PC_LANGUAGE_OBSERVER = new MutationObserver((records) => {
+    PC_LANGUAGE_OBSERVER.disconnect();
+    for (const record of records) {
+      if (record.type === 'characterData') {
+        renderPCTextNode(record.target, PC_ACTIVE_LANGUAGE);
+      } else if (record.type === 'childList') {
+        for (const node of record.addedNodes) {
+          if (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.ELEMENT_NODE) {
+            translatePCTree(node, PC_ACTIVE_LANGUAGE);
+          }
+        }
+      } else if (record.type === 'attributes') {
+        renderPCAttributes(record.target, PC_ACTIVE_LANGUAGE);
+      }
+    }
+    PC_LANGUAGE_OBSERVER.observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: PC_LANGUAGE_ATTRIBUTES
+    });
+  });
+  PC_LANGUAGE_OBSERVER.observe(document.body, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: PC_LANGUAGE_ATTRIBUTES
+  });
+}
+
 function applyLanguage(lang) {
   const selected = GAME_LANGUAGE_CODES.includes(lang) ? lang : 'ar';
+  PC_ACTIVE_LANGUAGE = selected;
   try {
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    const nodes = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode);
-    for (const node of nodes) {
-      if (node.parentElement && node.parentElement.closest('script,style,noscript,textarea,code,pre')) continue;
-      if (!PC_LANGUAGE_TEXT_SOURCE.has(node)) PC_LANGUAGE_TEXT_SOURCE.set(node, node.nodeValue);
-      node.nodeValue = localizeLanguageText(PC_LANGUAGE_TEXT_SOURCE.get(node), selected);
-    }
+    translatePCTree(document.body, selected);
     document.documentElement.lang = selected;
     document.documentElement.dir = selected === 'ar' ? 'rtl' : 'ltr';
     if (document.body) document.body.dir = selected === 'ar' ? 'rtl' : 'ltr';
@@ -2289,6 +2383,7 @@ function applyLanguage(lang) {
   } catch (e) {
     console.warn('Language update failed:', e);
   }
+  initPCLanguageObserver();
 }
 function rankTitle(level) {
   if (level >= 50) return 'أسطورة';
