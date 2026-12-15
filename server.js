@@ -45,6 +45,7 @@ function buildLobbyState(room) {
     mapId: room.mapId,
     killLimit: room.killLimit,
     phase: room.phase,
+    quickMatch: !!room.quickMatch,
     maxPlayers: MAX_PLAYERS,
     playerCount: room.players.size,
     players: Array.from(room.players.values()).map((p) => ({
@@ -94,8 +95,48 @@ function buildWorldState(room) {
   };
 }
 
+function cancelQuickMatchCountdown(room) {
+  if (room.quickCountdownTimer) {
+    clearInterval(room.quickCountdownTimer);
+    room.quickCountdownTimer = null;
+  }
+}
+
+function scheduleQuickMatchStart(room) {
+  if (!room || !room.quickMatch || room.phase !== 'lobby') return;
+  const connectedCount = Array.from(room.players.values()).filter((p) => p.connected).length;
+  if (connectedCount < MAX_PLAYERS) {
+    cancelQuickMatchCountdown(room);
+    return;
+  }
+  if (room.quickCountdownTimer) return;
+
+  let seconds = 3;
+  broadcast(room, { t: 'lobby_countdown', seconds, quickMatch: true });
+  room.quickCountdownTimer = setInterval(() => {
+    if (!rooms.has(room.code) || room.phase !== 'lobby') {
+      cancelQuickMatchCountdown(room);
+      return;
+    }
+    const activeCount = Array.from(room.players.values()).filter((p) => p.connected).length;
+    if (activeCount < MAX_PLAYERS) {
+      cancelQuickMatchCountdown(room);
+      broadcast(room, buildLobbyState(room));
+      return;
+    }
+    seconds -= 1;
+    if (seconds > 0) {
+      broadcast(room, { t: 'lobby_countdown', seconds, quickMatch: true });
+      return;
+    }
+    cancelQuickMatchCountdown(room);
+    startMatch(room);
+  }, 1000);
+}
+
 function startMatch(room) {
   if (room.phase === 'playing') return;
+  cancelQuickMatchCountdown(room);
   room.phase = 'playing';
   room.teamScore = [0, 0];
   room.matchEndsAt = Date.now() + 5 * 60 * 1000;
@@ -133,10 +174,12 @@ function removePlayer(room, playerId, disconnected = false) {
     p.connected = false;
     p.ws = null;
     broadcast(room, { t: 'player_disconnected', id: p.id, name: p.name });
+    if (room.quickMatch) scheduleQuickMatchStart(room);
     broadcast(room, buildLobbyState(room));
     return;
   }
   room.players.delete(playerId);
+  if (room.quickMatch) cancelQuickMatchCountdown(room);
   broadcast(room, { t: 'player_left', id: p.id, name: p.name });
   if (room.players.size === 0) {
     clearInterval(room.loop);
@@ -149,10 +192,12 @@ function removePlayer(room, playerId, disconnected = false) {
   broadcast(room, buildLobbyState(room));
 }
 
-function getOrCreateRoom(code, hostPlayer, mapId = 'arena', killLimit = 25) {
+function getOrCreateRoom(code, hostPlayer, mapId = 'arena', killLimit = 25, quickMatch = false) {
   const room = {
     code,
     hostId: hostPlayer.id,
+    quickMatch: !!quickMatch,
+    quickCountdownTimer: null,
     mapId,
     killLimit: Number(killLimit) || 25,
     phase: 'lobby',
@@ -268,9 +313,9 @@ wss.on('connection', (ws) => {
         }
       } else {
         for (const r of rooms.values()) {
-          if (r.players.size < MAX_PLAYERS && r.phase === 'lobby') { room = r; break; }
+          if (r.quickMatch && r.players.size < MAX_PLAYERS && r.phase === 'lobby') { room = r; break; }
         }
-        if (!room) room = getOrCreateRoom(genRoomCode(), { id: pid }, 'arena', 25);
+        if (!room) room = getOrCreateRoom(genRoomCode(), { id: pid }, 'arena', 25, true);
       }
 
       if (room.players.has(pid)) {
@@ -283,6 +328,7 @@ wss.on('connection', (ws) => {
         send(ws, { t: 'room_joined', roomCode: room.code, playerId: pid, sessionToken: existing.token, team: existing.team, isHost: room.hostId === pid, reconnected: true, quickMatch: isQuick });
         broadcast(room, { t: 'player_reconnected', id: pid, name: existing.name }, pid);
         broadcast(room, buildLobbyState(room));
+        if (isQuick) scheduleQuickMatchStart(room);
         return;
       }
 
@@ -309,6 +355,7 @@ wss.on('connection', (ws) => {
 
       send(ws, { t: 'room_joined', roomCode: room.code, playerId: pid, sessionToken: token, team, isHost: room.hostId === pid, reconnected, quickMatch: isQuick });
       broadcast(room, buildLobbyState(room));
+      if (isQuick) scheduleQuickMatchStart(room);
       return;
     }
 
