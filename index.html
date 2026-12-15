@@ -3766,12 +3766,6 @@ function localizeLanguageText(raw, lang) {
   }
   return out;
 }
-function renderLanguageTextNode');
-    out = out.replace(new RegExp('(?<![A-Za-z0-9])' + escaped + '(?![A-Za-z0-9])', 'gu'), pack[key]);
-  }
-  return out;
-}
-
 function renderLanguageTextNode(node, lang, refreshSource) {
   if (refreshSource || !LANGUAGE_TEXT_SOURCE.has(node)) LANGUAGE_TEXT_SOURCE.set(node, node.nodeValue);
   const source = LANGUAGE_TEXT_SOURCE.get(node);
