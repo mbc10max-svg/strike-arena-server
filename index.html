@@ -16724,13 +16724,14 @@ function bindUI() {
       const owned = window.SAMonetization.isOwned(o.kind, o.id);
       const selected = window.SAMonetization.isEquipped(o.kind, o.id);
       const title = localizeLanguageText(o.name, activeLanguage);
-      const desc = localizeLanguageText(o.desc, activeLanguage);
+      const categoryText = o.kind === 'outfit' ? 'ملابس' : (o.kind === 'armor' ? 'دروع' : 'طلاء سلاح');
+      const category = localizeLanguageText(categoryText, activeLanguage);
       const rarity = localizeLanguageText(o.rarityLabel, activeLanguage);
       return `
         <div class="store-card">
           <span class="store-badge">${rarity}</span>
           <h4>${title}</h4>
-          <p>${desc}</p>
+          <p>${category}</p>
           <div class="store-foot sa-store-foot">
             <strong class="sa-item-price">${owned ? (selected ? 'مُجهّز ✓' : 'مملوك ✓') : '🪙 ' + o.price}</strong>
             <button type="button" class="store-equip-btn" data-buy-kind="${o.kind}" data-buy-id="${o.id}" ${owned && selected ? 'disabled' : ''}>${owned ? (selected ? 'مُجهّز' : 'تجهيز') : 'شراء'}</button>
