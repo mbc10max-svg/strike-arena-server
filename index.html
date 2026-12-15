@@ -3760,8 +3760,12 @@ function localizeLanguageText(raw, lang) {
     return english.slice(0, at) + pack[trimmed] + english.slice(at + trimmed.length);
   }
   let out = english;
-  for (const key of Object.keys(pack).sort((a, b) => b.length - a.length)) {
-    const escaped = key.replace(/[.*+?^$()|[\]\\]/g, '\\
+  for (const key of Object.keys(pack).sort((x, y) => y.length - x.length)) {
+    const escaped = key.replace(/[.*+?^$()|[\]\\]/g, ch => '\\' + ch);
+    out = out.replace(new RegExp('(?<![A-Za-z0-9])' + escaped + '(?![A-Za-z0-9])', 'gu'), pack[key]);
+  }
+  return out;
+}
 function renderLanguageTextNode');
     out = out.replace(new RegExp('(?<![A-Za-z0-9])' + escaped + '(?![A-Za-z0-9])', 'gu'), pack[key]);
   }
