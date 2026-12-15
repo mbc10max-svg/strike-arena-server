@@ -14624,7 +14624,10 @@ function onlineBindUI() {
     if (roomActionChoice) roomActionChoice.classList.remove('hidden');
     onlineStatus('اختر إنشاء غرفة جديدة أو الانضمام برمز');
   });
-  if (cancelBtn) cancelBtn.addEventListener('click', () => onlineShowRoomUI(false));
+  if (cancelBtn) cancelBtn.addEventListener('click', () => {
+    if (Online.room || Online.connecting || Online.ws) onlineLeave();
+    else { cancelPendingConnect(); onlineShowRoomUI(false); }
+  });
   if (cancelRoomBtn) cancelRoomBtn.addEventListener('click', () => onlineShowRoomUI(false));
   if (leaveBtnOnline) leaveBtnOnline.addEventListener('click', () => onlineLeave());
   if (onlineLeaveLobbyBtn) onlineLeaveLobbyBtn.addEventListener('click', () => onlineLeave());
