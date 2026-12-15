@@ -2244,9 +2244,17 @@ const LANG_DICT = {
 function localizeLanguageText(raw, lang) {
   if (!raw || typeof raw !== 'string' || lang === 'ar') return raw;
   let english = raw;
+  const sourceDictionary = window.SA_ARABIC_TO_ENGLISH || LANG_DICT;
+  for (const key of Object.keys(sourceDictionary).sort((a, b) => b.length - a.length)) {
+    const escaped = key.replace(/[.*+?^$()|[\]\\]/g, '\\function localizeLanguageText(raw, lang) {
+  if (!raw || typeof raw !== 'string' || lang === 'ar') return raw;
+  let english = raw;
   for (const key of Object.keys(LANG_DICT).sort((a, b) => b.length - a.length)) {
     const escaped = key.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
     english = english.replace(new RegExp('(?<![\\u0600-\\u06FF])' + escaped + '(?![\\u0600-\\u06FF])', 'gu'), LANG_DICT[key]);
+  }
+');
+    english = english.replace(new RegExp('(?<![\\u0600-\\u06FF])' + escaped + '(?![\\u0600-\\u06FF])', 'gu'), sourceDictionary[key]);
   }
   if (lang === 'en') return english;
   const pack = window.SA_LANGUAGE_PACKS && window.SA_LANGUAGE_PACKS[lang];
