@@ -1745,8 +1745,20 @@ body.pubg-layout .streak-chip{font-size:8px}
       <div class="setting-row">
         <label>اللغة <b id="langVal">العربية</b></label>
         <select class="setting-select" id="langSelect">
-          <option value="ar">العربية</option>
-          <option value="en">English</option>
+          <optgroup label="متاحة الآن / Available now">
+            <option value="ar">العربية</option>
+            <option value="en">English</option>
+          </optgroup>
+          <optgroup label="قريباً / Coming soon — translations in progress">
+            <option value="zh-CN" disabled>简体中文</option>
+            <option value="es" disabled>Español</option>
+            <option value="hi" disabled>हिन्दी</option>
+            <option value="fr" disabled>Français</option>
+            <option value="pt-BR" disabled>Português</option>
+            <option value="ru" disabled>Русский</option>
+            <option value="ja" disabled>日本語</option>
+            <option value="de" disabled>Deutsch</option>
+          </optgroup>
         </select>
       </div>
       <div class="setting-row">
@@ -2151,7 +2163,20 @@ settings.quality = ['auto', 'low', 'high'].includes(settings.quality) ? settings
 settings.crossColor = ['#ffffff', '#3dff7a', '#ff4655', '#3fd6ff'].includes(settings.crossColor) ? settings.crossColor : '#ffffff';
 settings.particles = savedStore.settings && savedStore.settings.particles !== undefined ? !!savedStore.settings.particles : true;
 settings.shadowRes = ['high', 'low'].includes(settings.shadowRes) ? settings.shadowRes : 'high';
-settings.lang = ['ar', 'en'].includes(settings.lang) ? settings.lang : 'ar';
+// Only languages with complete UI dictionaries can be selected.
+function detectBrowserGameLanguage() {
+  try {
+    const first = (navigator.languages && navigator.languages[0]) || navigator.language || 'ar';
+    const primary = String(first).toLowerCase();
+    if (primary.startsWith('en')) return 'en';
+    if (primary.startsWith('ar')) return 'ar';
+  } catch (e) {}
+  return 'ar'; // Arabic is the safe fallback until other translations are complete.
+}
+const savedLanguagePreference = savedStore.settings && savedStore.settings.lang;
+settings.lang = ['ar', 'en'].includes(savedLanguagePreference)
+  ? savedLanguagePreference
+  : detectBrowserGameLanguage();
 const IS_ANDROID_DEVICE = /Android/i.test(navigator.userAgent) || !!(window.StrikeBridge && window.StrikeBridge.startLocalRoom);
 window.__SA_ANDROID__ = IS_ANDROID_DEVICE;
 function isStrongAndroidDevice() {
@@ -2206,10 +2231,11 @@ const LANG_DICT = {
   'أبيض': 'White', 'أخضر': 'Green', 'أحمر': 'Red', 'سماوي': 'Cyan', 'العربية': 'Arabic'
 };
 function applyLanguage(lang) {
+  const selected = lang === 'en' ? 'en' : 'ar';
   try {
     const rev = {};
     for (const k in LANG_DICT) rev[LANG_DICT[k]] = k;
-    const map = lang === 'en' ? LANG_DICT : rev;
+    const map = selected === 'en' ? LANG_DICT : rev;
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const nodes = [];
     while (walker.nextNode()) nodes.push(walker.currentNode);
@@ -2218,8 +2244,16 @@ function applyLanguage(lang) {
       const key = raw.trim();
       if (map[key] !== undefined) n.nodeValue = raw.replace(key, map[key]);
     }
-    document.documentElement.lang = lang === 'en' ? 'en' : 'ar';
-  } catch (e) {}
+    document.documentElement.lang = selected;
+    document.documentElement.dir = selected === 'en' ? 'ltr' : 'rtl';
+    if (document.body) document.body.dir = selected === 'en' ? 'ltr' : 'rtl';
+    const selector = document.getElementById('langSelect');
+    if (selector) selector.value = selected;
+    const label = document.getElementById('langVal');
+    if (label) label.textContent = selected === 'en' ? 'English' : 'العربية';
+  } catch (e) {
+    console.warn('Language update failed:', e);
+  }
 }
 function rankTitle(level) {
   if (level >= 50) return 'أسطورة';
@@ -13278,8 +13312,13 @@ function bindUI() {
     AudioSys.uiClick();
   });
   if ($('langSelect')) $('langSelect').addEventListener('change', (e) => {
-    settings.lang = e.target.value;
-    persist();
+    const requestedLanguage = e.target.value;
+    if (!['ar', 'en'].includes(requestedLanguage)) {
+      e.target.value = settings.lang || 'ar';
+      return;
+    }
+    settings.lang = requestedLanguage;
+    persist(); // Saves the player's manual language choice for future visits.
     applyLanguage(settings.lang);
     AudioSys.uiClick();
   });
