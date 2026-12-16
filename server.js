@@ -129,7 +129,7 @@ function startMatch(room) {
     players:buildWorldState(room).players,botCount:room.bots.size,humanCount:room.players.size});
 }
 function damageCombatant(room,attacker,target,amount,meta={}) {
-  if(!target||!target.alive||attacker.team===target.team)return;
+  if(room.phase!=='playing'||!target||!target.alive||attacker.team===target.team)return;
   const damage=Math.max(1,Math.min(80,Number(amount)||22));let remaining=damage;
   if((target.shield||0)>0){const absorbed=Math.min(target.shield,remaining);target.shield-=absorbed;remaining-=absorbed;}
   target.hp=Math.max(0,target.hp-remaining);
@@ -490,6 +490,8 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.t === 'shoot') {
+      // Ignore all firing requests while the room is in its lobby or between matches.
+      if (currentRoom.phase !== 'playing') return;
       broadcast(currentRoom, { ...msg, t: 'player_shoot', id: me.id }, me.id);
       const targets = [...currentRoom.players.values(), ...Array.from((currentRoom.bots || new Map()).values())];
       const hits = Array.isArray(msg.hits) ? msg.hits.slice(0, 8) : (msg.hitTargetId ? [{ targetId: msg.hitTargetId }] : []);
