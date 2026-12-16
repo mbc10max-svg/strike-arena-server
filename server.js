@@ -47,6 +47,7 @@ function buildLobbyState(room) {
     phase: room.phase,
     quickMatch: !!room.quickMatch,
     maxPlayers: MAX_PLAYERS,
+    teamSize: room.teamSize || 5,
     playerCount: room.players.size,
     players: Array.from(room.players.values()).map((p) => ({
       id: p.id,
@@ -107,6 +108,7 @@ function scheduleQuickMatchStart(room) {
     if(!rooms.has(room.code)||room.phase!=='lobby'){cancelQuickMatchCountdown(room);return;}
     const active=Array.from(room.players.values()).filter(p=>p.connected).length;
     if(active<1){cancelQuickMatchCountdown(room);broadcast(room,buildLobbyState(room));return;}
+    if(active >= (room.teamSize || 5) * 2){cancelQuickMatchCountdown(room);startMatch(room);return;}
     seconds--;
     if(seconds>0){if(seconds%5===0||seconds<=5)broadcast(room,{t:'quick_match_wait',seconds,humans:active,minHumans:1,maxPlayers:MAX_PLAYERS});return;}
     cancelQuickMatchCountdown(room);startMatch(room);
@@ -122,12 +124,12 @@ function startMatch(room) {
     Object.assign(p,{x:sp.x,y:sp.y,z:sp.z,yaw:sp.yaw,vx:0,vy:0,vz:0,hp:p.maxHp,shield:25,alive:true,kills:0,deaths:0,lastMoveAt:Date.now(),movementGraceUntil:Date.now()+2500,lastShotAt:0,invalidMoves:0});
   }
   let index=0;
-  while(room.quickMatch && room.players.size+room.bots.size<MAX_PLAYERS){
+  while(room.players.size+room.bots.size<(room.teamSize||5)*2){
     const blue=Array.from(room.players.values()).filter(p=>p.team===0).length+Array.from(room.bots.values()).filter(p=>p.team===0).length;
     const red=room.players.size+room.bots.size-blue;
     const team=blue<=red?0:1;const bot=makeBot(room,index++,team);room.bots.set(bot.id,bot);
   }
-  broadcast(room,{t:'match_start',roomCode:room.code,mapId:room.mapId,killLimit:room.killLimit,teamScore:room.teamScore,
+  broadcast(room,{t:'match_start',roomCode:room.code,mapId:room.mapId,teamSize:room.teamSize||5,killLimit:room.killLimit,teamScore:room.teamScore,
     players:buildWorldState(room).players,botCount:room.bots.size,humanCount:room.players.size});
 }
 function damageCombatant(room,attacker,target,amount,meta={}) {
@@ -226,11 +228,12 @@ function removePlayer(room, playerId, disconnected = false) {
   if (room.quickMatch) scheduleQuickMatchStart(room);
 }
 
-function getOrCreateRoom(code, hostPlayer, mapId = 'arena', killLimit = 25, quickMatch = false) {
+function getOrCreateRoom(code, hostPlayer, mapId = 'arena', killLimit = 25, quickMatch = false, teamSize = 5) {
   const room = {
     code,
     hostId: hostPlayer.id,
     quickMatch: !!quickMatch,
+    teamSize: Math.max(1, Math.min(5, Math.floor(Number(teamSize) || 5))),
     quickCountdownTimer: null,
     startCountdownTimer: null,
     mapId,
@@ -384,7 +387,7 @@ wss.on('connection', (ws) => {
 
       if (msg.t === 'create_room') {
         const code = genRoomCode();
-        room = getOrCreateRoom(code, { id: pid }, msg.mapId || 'arena', msg.killLimit || 25);
+        room = getOrCreateRoom(code, { id: pid }, msg.mapId || 'arena', msg.killLimit || 25, false, msg.teamSize || 5);
       } else if (msg.t === 'join_room') {
         const code = String(msg.roomCode || '').trim().toUpperCase();
         room = rooms.get(code);
@@ -394,9 +397,9 @@ wss.on('connection', (ws) => {
         }
       } else {
         for (const r of rooms.values()) {
-          if (r.quickMatch && r.players.size < MAX_PLAYERS && r.phase === 'lobby') { room = r; break; }
+          if (r.quickMatch && r.players.size < (r.teamSize || 5) * 2 && r.phase === 'lobby') { room = r; break; }
         }
-        if (!room) room = getOrCreateRoom(genRoomCode(), { id: pid }, 'arena', 25, true);
+        if (!room) room = getOrCreateRoom(genRoomCode(), { id: pid }, 'arena', 25, true, 5);
       }
 
       if (room.players.has(pid)) {
@@ -423,7 +426,7 @@ wss.on('connection', (ws) => {
         broadcast(room, { t: 'player_reconnected', id: pid, name: existing.name }, pid);
         broadcast(room, buildLobbyState(room));
         if (room.phase === 'playing') {
-          send(ws, { t: 'match_start', roomCode: room.code, mapId: room.mapId, killLimit: room.killLimit,
+          send(ws, { t: 'match_start', roomCode: room.code, mapId: room.mapId, teamSize: room.teamSize || 5, killLimit: room.killLimit,
             teamScore: room.teamScore, players: buildWorldState(room).players, botCount: room.bots.size,
             humanCount: room.players.size, resume: true });
         } else if (room.quickMatch) {
@@ -436,7 +439,7 @@ wss.on('connection', (ws) => {
         send(ws, { t: 'error', code: 'MATCH_IN_PROGRESS', message: 'المباراة بدأت بالفعل. انتظر نهايتها أو انضم إلى غرفة أخرى.' });
         return;
       }
-      if (room.players.size >= MAX_PLAYERS) {
+      if (room.players.size >= (room.teamSize || 5) * 2) {
         send(ws, { t: 'error', code: 'ROOM_FULL', message: 'الغرفة ممتلئة' });
         return;
       }
@@ -504,11 +507,15 @@ wss.on('connection', (ws) => {
       if (currentRoom.phase !== 'lobby') return;
       if (typeof msg.mapId === 'string' && /^[a-z0-9_-]{1,32}$/i.test(msg.mapId)) currentRoom.mapId = msg.mapId;
       if (Number.isFinite(Number(msg.killLimit))) currentRoom.killLimit = Math.max(5, Math.min(100, Math.floor(Number(msg.killLimit))));
+      if (Number.isFinite(Number(msg.teamSize))) currentRoom.teamSize = Math.max(1, Math.min(5, Math.floor(Number(msg.teamSize))));
       broadcast(currentRoom, buildLobbyState(currentRoom));
       return;
     }
 
     if (msg.t === 'start_match' && currentRoom.hostId === me.id) {
+      if (typeof msg.mapId === 'string' && /^[a-z0-9_-]{1,32}$/i.test(msg.mapId)) currentRoom.mapId = msg.mapId;
+      if (Number.isFinite(Number(msg.killLimit))) currentRoom.killLimit = Math.max(5, Math.min(100, Math.floor(Number(msg.killLimit))));
+      if (Number.isFinite(Number(msg.teamSize))) currentRoom.teamSize = Math.max(1, Math.min(5, Math.floor(Number(msg.teamSize))));
       const roomToStart = currentRoom;
       if (roomToStart.phase !== 'lobby' || roomToStart.startCountdownTimer) return;
       let sec = 3;
