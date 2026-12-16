@@ -420,6 +420,10 @@ wss.on('connection', (ws) => {
         return;
       }
 
+      if (room.phase !== 'lobby') {
+        send(ws, { t: 'error', code: 'MATCH_IN_PROGRESS', message: 'المباراة بدأت بالفعل. انتظر نهايتها أو انضم إلى غرفة أخرى.' });
+        return;
+      }
       if (room.players.size >= MAX_PLAYERS) {
         send(ws, { t: 'error', code: 'ROOM_FULL', message: 'الغرفة ممتلئة' });
         return;
@@ -463,20 +467,30 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.t === 'switch_team') {
-      me.team = me.team === 0 ? 1 : 0;
+      if (currentRoom.phase !== 'lobby') return;
+      const nextTeam = me.team === 0 ? 1 : 0;
+      const nextCount = Array.from(currentRoom.players.values()).filter(p => p.team === nextTeam).length;
+      const currentCount = Array.from(currentRoom.players.values()).filter(p => p.team === me.team).length;
+      if (nextCount >= currentCount) {
+        send(ws, { t: 'error', code: 'TEAM_UNBALANCED', message: 'لا يمكن نقل اللاعب لأن الفريق الآخر سيصبح أكبر.' });
+        return;
+      }
+      me.team = nextTeam;
       broadcast(currentRoom, buildLobbyState(currentRoom));
       return;
     }
 
     if (msg.t === 'set_ready') {
+      if (currentRoom.phase !== 'lobby') return;
       me.ready = !!msg.ready;
       broadcast(currentRoom, buildLobbyState(currentRoom));
       return;
     }
 
     if (msg.t === 'update_room_settings' && currentRoom.hostId === me.id) {
-      if (msg.mapId) currentRoom.mapId = String(msg.mapId);
-      if (msg.killLimit) currentRoom.killLimit = Number(msg.killLimit) || 25;
+      if (currentRoom.phase !== 'lobby') return;
+      if (typeof msg.mapId === 'string' && /^[a-z0-9_-]{1,32}$/i.test(msg.mapId)) currentRoom.mapId = msg.mapId;
+      if (Number.isFinite(Number(msg.killLimit))) currentRoom.killLimit = Math.max(5, Math.min(100, Math.floor(Number(msg.killLimit))));
       broadcast(currentRoom, buildLobbyState(currentRoom));
       return;
     }
