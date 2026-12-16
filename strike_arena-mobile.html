@@ -1259,7 +1259,7 @@ body.sa-mobile-edition .modal{padding:12px}
 body.sa-mobile-edition .modal-card{width:min(94vw,680px);max-height:88dvh;overflow:auto}
 .sa-mobile-rotate{display:none;position:fixed;inset:0;z-index:1200;background:rgba(3,7,13,.96);color:#fff;align-items:center;justify-content:center;text-align:center;padding:28px;font:700 18px/1.8 Tahoma,Arial,sans-serif;direction:rtl}
 @media (orientation:portrait){
- body.sa-mobile-edition #hud:not(.hidden)~.sa-mobile-rotate{display:flex}
+ body.sa-mobile-edition:has(#hud:not(.hidden)) .sa-mobile-rotate{display:flex}
 }
 @media (max-height:430px) and (orientation:landscape){
  body.sa-mobile-edition .touch-top-btns{top:calc(7px + env(safe-area-inset-top,0px))}
@@ -1276,7 +1276,8 @@ body.sa-mobile-edition .modal-card{width:min(94vw,680px);max-height:88dvh;overfl
 }
 </style>
 </head>
-<body>\n<div class="sa-mobile-rotate" aria-live="polite">يرجى تدوير الهاتف إلى الوضع الأفقي للحصول على أفضل تجربة لعب.<br>Rotate your phone to landscape to play.</div>
+<body>
+<div class="sa-mobile-rotate" aria-live="polite">يرجى تدوير الهاتف إلى الوضع الأفقي للحصول على أفضل تجربة لعب.<br>Rotate your phone to landscape to play.</div>
 <noscript><div style="position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:#070a10;color:#eef3f9;font-family:Tahoma,Arial,sans-serif;text-align:center;padding:24px;direction:rtl;line-height:2">تحتاج لعبة STRIKE ARENA إلى تفعيل JavaScript للعمل.<br>STRIKE ARENA requires JavaScript to run.</div></noscript>
 <div id="app">
   <div id="introSplash" class="intro-splash" dir="rtl" aria-label="STRIKE ARENA — ZEROVA TECHNOLOGY">
@@ -12723,7 +12724,8 @@ function initIntroSplash() {
   if ($('introSkipBtn')) $('introSkipBtn').addEventListener('click', skip);
 }
 
-function initUI() {\n  document.body.classList.add('sa-mobile-edition');
+function initUI() {
+  document.body.classList.add('sa-mobile-edition');
   /* serviceWorker disabled: sw.js not present in repo */
   try {
     const androidStrong = typeof isStrongAndroidDevice === 'function' && isStrongAndroidDevice();
