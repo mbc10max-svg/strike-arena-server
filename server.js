@@ -415,10 +415,16 @@ wss.on('connection', (ws) => {
         reconnected = true;
         currentRoom = room;
         currentPlayerId = pid;
-        send(ws, { t: 'room_joined', roomCode: room.code, playerId: pid, sessionToken: existing.token, team: existing.team, isHost: room.hostId === pid, reconnected: true, quickMatch: isQuick });
+        send(ws, { t: 'room_joined', roomCode: room.code, playerId: pid, sessionToken: existing.token, team: existing.team, isHost: room.hostId === pid, reconnected: true, quickMatch: room.quickMatch });
         broadcast(room, { t: 'player_reconnected', id: pid, name: existing.name }, pid);
         broadcast(room, buildLobbyState(room));
-        if (isQuick) scheduleQuickMatchStart(room);
+        if (room.phase === 'playing') {
+          send(ws, { t: 'match_start', roomCode: room.code, mapId: room.mapId, killLimit: room.killLimit,
+            teamScore: room.teamScore, players: buildWorldState(room).players, botCount: room.bots.size,
+            humanCount: room.players.size, resume: true });
+        } else if (room.quickMatch) {
+          scheduleQuickMatchStart(room);
+        }
         return;
       }
 
