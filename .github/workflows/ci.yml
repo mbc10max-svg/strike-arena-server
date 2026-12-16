@@ -14,5 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Verify JavaScript syntax
+      - name: Install dependencies
+        run: npm install
+      - name: Verify syntax and multiplayer integration
         run: npm test
