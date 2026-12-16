@@ -382,6 +382,11 @@ wss.on('connection', (ws) => {
 
       if (room.players.has(pid)) {
         const existing = room.players.get(pid);
+        // Player IDs are visible in lobby snapshots; require the private session token to prevent account takeover.
+        if (!token || token !== existing.token) {
+          send(ws, { t: 'error', code: 'SESSION_INVALID', message: 'بيانات الجلسة غير صالحة. أعد فتح اللعبة وحاول الدخول مجدداً.' });
+          return;
+        }
         existing.ws = ws;
         existing.connected = true;
         reconnected = true;
