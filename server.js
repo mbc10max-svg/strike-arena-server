@@ -336,7 +336,7 @@ const server = http.createServer((req, res) => {
   });
 });
 
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
 
 wss.on('connection', (ws) => {
   let currentRoom = null;
@@ -387,6 +387,10 @@ wss.on('connection', (ws) => {
           send(ws, { t: 'error', code: 'SESSION_INVALID', message: 'بيانات الجلسة غير صالحة. أعد فتح اللعبة وحاول الدخول مجدداً.' });
           return;
         }
+        // Retire the previous socket before binding the new authenticated session.
+        if (existing.ws && existing.ws !== ws && existing.ws.readyState === 1) {
+          try { existing.ws.close(4001, 'Session reconnected'); } catch {}
+        }
         existing.ws = ws;
         existing.connected = true;
         reconnected = true;
@@ -428,7 +432,8 @@ wss.on('connection', (ws) => {
 
     if (!currentRoom || !currentPlayerId) return;
     const me = currentRoom.players.get(currentPlayerId);
-    if (!me) return;
+    // A replaced/stale socket must never control the player's current session.
+    if (!me || me.ws !== ws) return;
 
     if (msg.t === 'leave_room') {
       removePlayer(currentRoom, currentPlayerId, false);
@@ -529,7 +534,10 @@ wss.on('connection', (ws) => {
   });
 
   ws.on('close', () => {
-    if (currentRoom && currentPlayerId) {
+    if (!currentRoom || !currentPlayerId) return;
+    const player = currentRoom.players.get(currentPlayerId);
+    // Ignore close events from sockets that were replaced during reconnection.
+    if (player && player.ws === ws) {
       removePlayer(currentRoom, currentPlayerId, currentRoom.phase === 'playing');
     }
   });
