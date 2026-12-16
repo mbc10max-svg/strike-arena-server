@@ -8324,6 +8324,9 @@ function raycastBotHit(game, origin, dir, maxDist = 250) {
   let best = null, bestT = maxDist;
   for (const bot of game.bots) {
     if (!bot.alive) continue;
+    // Teammates are not valid damage targets in team mode. Filtering here
+    // prevents false hit markers on friendly bots.
+    if (game.mode === 'team' && game.player && bot.team === game.player.team) continue;
     const t = rayAABB(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, entityBox(bot), maxDist);
     if (t === null || t < 0 || t >= bestT) continue;
     const point = origin.clone().addScaledVector(dir, t);
@@ -9651,14 +9654,18 @@ function fireWeapon(game) {
       let dmg = w.dmg * mult;
       if (w.falloff) dmg *= lerp(1, w.falloff, clamp(botHit.distance / Math.max(1, effRange), 0, 1));
       if (w.pellets > 1) dmg *= clamp(1 - botHit.distance / 55, 0.3, 1);
-      anyBotHit = true;
-      anyHead = anyHead || isHead;
-      if (isHead) game.headshots++;
-      tracerEnds.push(botHit.point.clone());
-      sparkBurst(game, botHit.point, 0xb42222, 0.32);
-      bloodBurst(game, botHit.point, (isHead ? 1.5 : 1.0) / Math.max(1, w.pellets * 0.45));
-      if (settings.damageNumbers) uiDamageNumber(botHit.point, Math.round(dmg), isHead);
+      const hpBeforeHit = bot.hp;
       const killed = damageBot(game, bot, dmg, p, { headshot: isHead, point: botHit.point, weapon: w.weaponName });
+      const appliedDamage = killed || (bot.alive && bot.hp < hpBeforeHit);
+      if (appliedDamage) {
+        anyBotHit = true;
+        anyHead = anyHead || isHead;
+        if (isHead) game.headshots++;
+        sparkBurst(game, botHit.point, 0xb42222, 0.32);
+        bloodBurst(game, botHit.point, (isHead ? 1.5 : 1.0) / Math.max(1, w.pellets * 0.45));
+        if (settings.damageNumbers) uiDamageNumber(botHit.point, Math.round(dmg), isHead);
+      }
+      tracerEnds.push(botHit.point.clone());
       if (killed) anyKill = true;
     } else if (worldHit) {
       tracerEnds.push(worldHit.point.clone());
@@ -10387,6 +10394,18 @@ function updateBots(game, dt) {
         bot.strafeDir *= -1;
         bot.avoidT = 0;
         bot.jumpCd = 0;
+        // Commit to a real side-step waypoint. Merely changing the wander
+        // target is ineffective while a live combat target keeps steering
+        // the bot back into the same obstacle.
+        const goal = bot.target && bot.target.alive ? bot.target.pos : bot.wander;
+        const gx = goal.x - bot.pos.x, gz = goal.z - bot.pos.z;
+        const gl = Math.max(0.1, Math.hypot(gx, gz));
+        const side = bot.strafeDir * rand(4.5, 7.5);
+        bot._detour = bot._detour || new THREE.Vector3();
+        bot._detour.set(bot.pos.x - (gz / gl) * side + (gx / gl) * 2.5, 0,
+          bot.pos.z + (gx / gl) * side + (gz / gl) * 2.5);
+        bot._detourT = rand(2.2, 3.4);
+        if (bot.onGround) { bot.vel.y = 6.2; bot.onGround = false; }
         randomNavPoint(game, bot, bot.wander);
         bot.wanderTimer = rand(2.5, 4.5);
         bot.targetTimer = 0.1;
