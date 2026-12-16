@@ -91,16 +91,16 @@ function makeBot(room, index, team) {
 function scheduleQuickMatchStart(room) {
   if(!room||!room.quickMatch||room.phase!=='lobby')return;
   const connected=Array.from(room.players.values()).filter(p=>p.connected).length;
-  if(connected<2){cancelQuickMatchCountdown(room);return;}
+  if(connected<1){cancelQuickMatchCountdown(room);return;}
   if(room.quickCountdownTimer)return;
   let seconds=20;
-  broadcast(room,{t:'quick_match_wait',seconds,humans:connected,minHumans:2,maxPlayers:MAX_PLAYERS});
+  broadcast(room,{t:'quick_match_wait',seconds,humans:connected,minHumans:1,maxPlayers:MAX_PLAYERS});
   room.quickCountdownTimer=setInterval(()=>{
     if(!rooms.has(room.code)||room.phase!=='lobby'){cancelQuickMatchCountdown(room);return;}
     const active=Array.from(room.players.values()).filter(p=>p.connected).length;
-    if(active<2){cancelQuickMatchCountdown(room);broadcast(room,buildLobbyState(room));return;}
+    if(active<1){cancelQuickMatchCountdown(room);broadcast(room,buildLobbyState(room));return;}
     seconds--;
-    if(seconds>0){if(seconds%5===0||seconds<=5)broadcast(room,{t:'quick_match_wait',seconds,humans:active,minHumans:2,maxPlayers:MAX_PLAYERS});return;}
+    if(seconds>0){if(seconds%5===0||seconds<=5)broadcast(room,{t:'quick_match_wait',seconds,humans:active,minHumans:1,maxPlayers:MAX_PLAYERS});return;}
     cancelQuickMatchCountdown(room);startMatch(room);
   },1000);
 }
@@ -283,8 +283,10 @@ const server = http.createServer((req, res) => {
   const reqPath = decodeURIComponent((req.url || '/').split('?')[0]);
   if (adsApi(req, res, reqPath)) return;
   if (reqPath === '/health' || reqPath === '/status') {
-    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('STRIKE ARENA WebSocket Server is running.\n');
+    const playerCount = Array.from(rooms.values()).reduce((n, room) => n + room.players.size, 0);
+    const roomCount = rooms.size;
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ok: true, service: 'STRIKE ARENA', rooms: roomCount, players: playerCount, maxPlayersPerRoom: MAX_PLAYERS, matchmaking: 'active' }));
     return;
   }
 
