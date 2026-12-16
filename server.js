@@ -412,6 +412,10 @@ wss.on('connection', (ws) => {
         }
         existing.ws = ws;
         existing.connected = true;
+        // Give the resumed client a short reconciliation window for its restored position.
+        existing.lastMoveAt = Date.now();
+        existing.movementGraceUntil = Date.now() + 2500;
+        existing.invalidMoves = 0;
         reconnected = true;
         currentRoom = room;
         currentPlayerId = pid;
