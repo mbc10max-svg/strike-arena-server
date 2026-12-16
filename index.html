@@ -14640,6 +14640,27 @@ async function startOnlineMatch(cfg) {
   g.player.vel.set(0, 0, 0);
   g.player.yaw = Math.atan2(sp.x, sp.z);
 
+  // On a reconnect, restore the exact server-side player state instead of spawning at a menu spawn.
+  const resumeSelf = cfg.resume && Array.isArray(cfg.players)
+    ? cfg.players.find((pl) => pl.id === Online.myId)
+    : null;
+  if (resumeSelf && [resumeSelf.x, resumeSelf.y, resumeSelf.z].every((v) => Number.isFinite(Number(v)))) {
+    g.player.pos.set(Number(resumeSelf.x), Number(resumeSelf.y), Number(resumeSelf.z));
+    g.player.vel.set(Number(resumeSelf.vx) || 0, Number(resumeSelf.vy) || 0, Number(resumeSelf.vz) || 0);
+    g.player.yaw = Number(resumeSelf.yaw) || 0;
+    g.player.hp = Number(resumeSelf.hp) || 0;
+    g.player.shield = Number(resumeSelf.shield) || 0;
+    g.player.kills = Number(resumeSelf.kills) || 0;
+    g.player.deaths = Number(resumeSelf.deaths) || 0;
+    if (!resumeSelf.alive) {
+      g.player.alive = false;
+      g.player.hp = 0;
+      g.phase = 'dead';
+      g.respawnT = 4;
+      uiShowDeath('المباراة مستمرة', '—');
+    }
+  }
+
   Online.puppets = new Map();
   for (const [id, peer] of Online.peers) {
     const t = (cfg.assignments && cfg.assignments[id] !== undefined) ? cfg.assignments[id] : (peer.team || 0);
