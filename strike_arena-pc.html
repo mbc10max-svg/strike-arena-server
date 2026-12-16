@@ -1858,14 +1858,9 @@ body.pubg-layout .streak-chip{font-size:8px}
           <select id="onlineTeamSize">
             <option value="1">1 ضد 1</option>
             <option value="2">2 ضد 2</option>
-            <option value="3" selected>3 ضد 3</option>
+            <option value="3">3 ضد 3</option>
             <option value="4">4 ضد 4</option>
-            <option value="5">5 ضد 5</option>
-            <option value="6">6 ضد 6</option>
-            <option value="7">7 ضد 7</option>
-            <option value="8">8 ضد 8</option>
-            <option value="9">9 ضد 9</option>
-            <option value="10">10 ضد 10</option>
+            <option value="5" selected>5 ضد 5</option>
           </select>
         </div>
         <div class="setting-row">
@@ -1908,6 +1903,7 @@ body.pubg-layout .streak-chip{font-size:8px}
       <div id="onlineStatusText" class="online-status-text">جاهز للاتصال</div>
       <div class="modal-actions">
         <button id="onlineStartBtn" class="play-btn compact hidden" style="width:auto;">بدء المعركة</button>
+        <button id="quickMatchBtn" class="play-btn compact" style="width:auto;">بحث عشوائي — 5 ضد 5</button>
         <button id="connectBtn" class="play-btn compact" style="width:auto;">اتصال بالغرفة</button>
         <button id="cancelBtn" class="ghost-btn">إلغاء</button>
       </div>
@@ -9784,7 +9780,25 @@ function damageBot(game, bot, dmg, attacker, opts = {}) {
     }
   }
   if (bot.isRemote && attacker && attacker === game.player && bot.remoteId) {
-    try { if (Online.signaling && Online.active && Online.topic) Online.signaling.publish(Online.topic + '/hit', JSON.stringify({ t: 'hit', from: Online.myId, fromName: attacker.name || settings.name, fromTeam: attacker.team || 0, to: bot.remoteId, dmg: Math.round(dmg * 10) / 10, head: !!opts.headshot, weapon: opts.weapon || attacker.weaponName || '', icon: attacker.icon || game.def.w.icon })); } catch (e) {}
+    try {
+      if (Online.signaling && Online.active && Online.topic) {
+        const point = opts.point || new THREE.Vector3(bot.pos.x, bot.pos.y + 1.1, bot.pos.z);
+        const origin = game.camera ? game.camera.position.clone() : new THREE.Vector3(attacker.pos.x, attacker.pos.y + 1.35, attacker.pos.z);
+        const dir = point.clone().sub(origin).normalize();
+        Online.signaling.publish(Online.topic + '/hit', JSON.stringify({
+          t: 'hit', from: Online.myId, fromName: attacker.name || settings.name,
+          fromTeam: attacker.team || 0, to: bot.remoteId, dmg: Math.round(dmg * 10) / 10,
+          head: !!opts.headshot, part: opts.headshot ? 'head' : 'body',
+          point: { x: point.x, y: point.y, z: point.z },
+          origin: { x: origin.x, y: origin.y, z: origin.z },
+          dir: { x: dir.x, y: dir.y, z: dir.z },
+          slot: attacker.weapon && attacker.weapon.slot || 'primary',
+          weapon: opts.weapon || attacker.weaponName || '', icon: attacker.icon || game.def.w.icon
+        }));
+      }
+    } catch (e) {}
+    // Remote combatants are server-authoritative; never predict their health or death locally.
+    return false;
   }
   bot.hp -= dmg;
   if (opts.point) bloodBurst(game, opts.point, 0.35);
@@ -11168,6 +11182,7 @@ function updateGame(game, dt) {
 
 const Online = {
   active: false,
+  quickMatch: false,
   role: null,          // 'host' or 'join'
   room: '',            // short room code (6 chars)
   signaling: null,     // MQTT-over-WebSocket client
@@ -11567,6 +11582,7 @@ function updateOnlineGuide() {
 
 function onlineInit() {
   Online.active = false;
+  Online.quickMatch = false;
   Online.role = null;
   Online.room = '';
   Online.signaling = null;
@@ -11614,7 +11630,15 @@ class RenderWsTransport {
       }, 25000);
       ws.onopen = () => {
         try {
-          if (Online.role === 'host') {
+          if (Online.role === 'quick') {
+            ws.send(JSON.stringify({
+              t: 'quick_match',
+              playerId: Online.myId,
+              name: settings.name,
+              classId: settings.classId,
+              characterId: settings.characterId
+            }));
+          } else if (Online.role === 'host') {
             ws.send(JSON.stringify({
               t: 'create_room',
               playerId: Online.myId,
@@ -11622,7 +11646,8 @@ class RenderWsTransport {
               classId: settings.classId,
               characterId: settings.characterId,
               mapId: (($('onlineMapSelect') || {}).value || settings.mapId || 'arena'),
-              killLimit: Number((($('onlineTeamSize') || {}).value) || 3) * 10
+              teamSize: Number((($('onlineTeamSize') || {}).value) || 5),
+              killLimit: Number((($('onlineTeamSize') || {}).value) || 5) * 10
             }));
           } else {
             ws.send(JSON.stringify({
@@ -11659,8 +11684,9 @@ class RenderWsTransport {
             const inp = $('roomCodeInput');
             if (inp) inp.value = Online.room;
           }
-          if (msg.isHost !== undefined) Online.role = msg.isHost ? 'host' : 'join';
-          onlineStatus('متصل بخادم Render — رمز الغرفة: ' + Online.room);
+          if (msg.quickMatch) Online.quickMatch = true;
+          if (msg.isHost !== undefined && !Online.quickMatch) Online.role = msg.isHost ? 'host' : 'join';
+          onlineStatus(Online.quickMatch ? 'تم العثور على غرفة — جارٍ تجهيز مباراة 5 ضد 5' : 'متصل بخادم Render — رمز الغرفة: ' + Online.room);
           done(true, msg);
           return;
         }
@@ -11674,6 +11700,11 @@ class RenderWsTransport {
           return;
         }
         if (msg.t === 'pong') return;
+        if (msg.t === 'quick_match_wait') {
+          Online.quickMatch = true;
+          onlineStatus('جارٍ البحث عن لاعبين 5 ضد 5 — تبدأ المباراة خلال ' + Number(msg.seconds || 0) + ' ثانية · اللاعبون: ' + Number(msg.humans || 1) + '/10');
+          return;
+        }
         if (msg.t === 'lobby_state') {
           const now = Date.now();
           const newPeers = new Map();
@@ -11696,10 +11727,12 @@ class RenderWsTransport {
             t: 'lobby',
             hostId: msg.hostId,
             mapId: msg.mapId || 'arena',
-            teamSize: Math.max(1, Math.ceil((msg.maxPlayers || 10) / 2)),
+            teamSize: Math.max(1, Math.min(5, Number(msg.teamSize) || Math.ceil((msg.maxPlayers || 10) / 2))),
             players: plist.map((p) => ({ id: p.id, name: p.name }))
           };
           if (msg.hostId === Online.myId) Online.role = 'host';
+          const teamSelect = $('onlineTeamSize');
+          if (teamSelect && msg.teamSize) teamSelect.value = String(Math.max(1, Math.min(5, Number(msg.teamSize))));
           updateOnlineLobbyUI();
           return;
         }
@@ -11713,7 +11746,7 @@ class RenderWsTransport {
           for (const p of plist) {
             if (p && p.id) assignments[p.id] = p.team;
           }
-          const teamSize = Math.max(1, Number((($('onlineTeamSize') || {}).value) || 3));
+          const teamSize = Online.quickMatch ? 5 : Math.max(1, Math.min(5, Number(msg.teamSize || (($('onlineTeamSize') || {}).value) || 5)));
           startOnlineMatch({
             t: 'start',
             mapId: msg.mapId || 'arena',
@@ -11748,6 +11781,28 @@ class RenderWsTransport {
             else { Online.peers.set(p.id, { id: p.id, name: p.name || 'PLAYER', cls: p.classId, charId: p.characterId, team: p.team, last: now, state: stMsg }); }
             applyRemoteState(stMsg);
           }
+          return;
+        }
+        if (msg.t === 'player_shoot' && msg.id && msg.id !== Online.myId) {
+          const shooter = Online.puppets.get(msg.id);
+          if (shooter) shooter.muzzleT = 0.09;
+          return;
+        }
+        if (msg.t === 'player_killed') {
+          const game = App.game;
+          if (game && msg.killerId === Online.myId) {
+            game.player.kills = Number(msg.killerKills) || ((game.player.kills || 0) + 1);
+            uiShowKillPopup(msg.victimName || 'PLAYER', !!msg.headshot);
+          }
+          if (msg.killerName && msg.victimName) uiKillFeed(msg.killerName, msg.victimName, {
+            headshot: !!msg.headshot, playerKiller: msg.killerId === Online.myId,
+            playerVictim: msg.victimId === Online.myId, icon: msg.icon || msg.weapon || 'AR'
+          });
+          return;
+        }
+        if (msg.t === 'match_end') {
+          onlineStatus('انتهت المباراة — النتيجة ' + ((msg.teamScore || []).join(' : ')));
+          if (App.game && App.game.phase !== 'ended') finishMatch(App.game);
           return;
         }
         if (msg.t === 'player_hit' && msg.targetId === Online.myId) {
@@ -11796,11 +11851,16 @@ class RenderWsTransport {
     if (!msg || !msg.t) return;
     let out = null;
     if (msg.t === 'state') {
-      out = { t: 'move', x: msg.x, y: msg.y, z: msg.z, yaw: msg.yaw, crouch: !!msg.crouch };
+      out = { t: 'move', x: msg.x, y: msg.y, z: msg.z, vx: msg.vx, vy: msg.vy, vz: msg.vz,
+        yaw: msg.yaw, crouch: !!msg.crouch, prone: !!msg.prone, lean: msg.lean || 0,
+        onGround: msg.onGround !== false, animState: msg.animState || 'idle' };
     } else if (msg.t === 'start') {
-      out = { t: 'start_match' };
+      out = { t: 'start_match', mapId: msg.mapId, teamSize: msg.teamSize, killLimit: msg.killLimit };
     } else if (msg.t === 'hit') {
-      out = { t: 'shoot', hitTargetId: msg.to, dmg: msg.dmg, weapon: msg.weapon, icon: msg.icon };
+      if (msg.origin && msg.dir && msg.point && msg.to) {
+        out = { t: 'shoot', slot: msg.slot || 'primary', origin: msg.origin, dir: msg.dir,
+          hits: [{ targetId: msg.to, point: msg.point, part: msg.part || 'body' }] };
+      }
     } else if (msg.t === 'boom') {
       out = { t: 'grenade_boom', x: msg.x, y: msg.y, z: msg.z };
     } else if (msg.t === 'bye') {
@@ -11824,6 +11884,7 @@ function onlineConnect(roomCode, role, brokerUrl, opts) {
   if (Online.connecting) return;
   Online.connecting = true;
   Online.active = false;
+  Online.quickMatch = role === 'quick';
   Online.room = String(roomCode || '').trim().toUpperCase();
   if (!Online.myId) Online.myId = 'p' + Math.random().toString(36).slice(2, 9);
   Online.role = role;
@@ -11924,7 +11985,7 @@ function updateOnlineLobbyUI() {
   if (Online.role === 'host' && Online.hostAddresses && Online.hostAddresses.length) {
     updateOnlineLocalInfo('Wi-Fi / نقطة الاتصال: العنوان ' + Online.hostAddresses.join(' ، ') + ' · المنفذ ' + Online.localPort + ' · الرمز ' + Online.room);
   }
-  if (startBtn) startBtn.classList.toggle('hidden', !(Online.role === 'host' && Online.signaling));
+  if (startBtn) startBtn.classList.toggle('hidden', Online.quickMatch || !(Online.role === 'host' && Online.signaling));
 }
 function spawnPuppet(peer, team) {
   const g = App.game;
@@ -12047,6 +12108,11 @@ function startStateSync() {
         yaw: Math.round(g.player.yaw * 100) / 100,
         hp: Math.round(g.player.hp), maxHp: g.player.maxHp || 150, kills: g.player.kills || 0, deaths: g.player.deaths || 0,
         alive: g.player.alive ? 1 : 0, firing: Input.mouseDown ? 1 : 0, crouch: g.player.crouch ? 1 : 0,
+        vx: g.player.vel ? Math.round(g.player.vel.x * 100) / 100 : 0,
+        vy: g.player.vel ? Math.round(g.player.vel.y * 100) / 100 : 0,
+        vz: g.player.vel ? Math.round(g.player.vel.z * 100) / 100 : 0,
+        prone: !!g.player.prone, lean: g.player.lean || 0, onGround: g.player.onGround !== false,
+        animState: g.player.alive ? (g.player.vel && Math.hypot(g.player.vel.x, g.player.vel.z) > 0.35 ? 'run' : 'idle') : 'dead',
         icon: (g.player.weapon && g.player.weapon.icon) || 'AR'
       }));
     } catch (e) {}
@@ -12311,6 +12377,7 @@ function onlineLeave() {
   if (Online.lobbyTimer) { clearInterval(Online.lobbyTimer); Online.lobbyTimer = null; }
   if (Online.stateTimer) { clearInterval(Online.stateTimer); Online.stateTimer = null; }
   Online.active = false;
+  Online.quickMatch = false;
   Online.role = null;
   Online.room = '';
   if (Online.localServerStarted) { stopAndroidLocalRoom(); Online.localServerStarted = false; }
@@ -12338,6 +12405,7 @@ function onlineBindUI() {
   const onlineBtn = $('#onlineBtn');
   const roomWifiBtn = $('#roomWifiBtn');
   const connectBtn = $('#connectBtn');
+  const quickMatchBtn = $('#quickMatchBtn');
   const cancelBtn = $('#cancelBtn');
   const leaveBtnOnline = $('#leaveBtnOnline');
   const copyCodeBtn = $('#copyCodeBtn');
@@ -12374,6 +12442,18 @@ function onlineBindUI() {
     });
   }
 
+  if (quickMatchBtn) {
+    quickMatchBtn.addEventListener('click', () => {
+      if (Online.connecting || Online.active) return;
+      if (roomTransportSelect) { roomTransportSelect.value = 'render'; syncTransportRows(); }
+      const brokerVal = brokerSelect?.value || 'hivemq';
+      const brokerUrl = brokerVal === 'emqx' ? 'wss://broker.emqx.io:8084/mqtt' : 'wss://broker.hivemq.com:8884/mqtt';
+      Online.quickMatch = true;
+      onlineStatus('جارٍ الاتصال بخادم البحث عن مباراة 5 ضد 5...');
+      onlineConnect('', 'quick', brokerUrl, { transport: 'render' });
+    });
+  }
+
   if (connectBtn) {
     connectBtn.addEventListener('click', () => {
       const role = $('input[name="role"]:checked')?.value || 'host';
@@ -12394,6 +12474,7 @@ function onlineBindUI() {
 
   if (cancelBtn) {
     cancelBtn.addEventListener('click', () => {
+      if (Online.quickMatch && (Online.connecting || Online.active)) onlineLeave();
       onlineShowRoomUI(false);
     });
   }
@@ -12420,6 +12501,7 @@ function onlineBindUI() {
         t: 'start',
         mapId: (($('onlineMapSelect') || {}).value || settings.mapId),
         teamSize,
+        killLimit: teamSize * 10,
         assignments,
         hostId: Online.myId
       };
