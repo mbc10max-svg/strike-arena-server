@@ -9802,6 +9802,8 @@ function damageBot(game, bot, dmg, attacker, opts = {}) {
         }));
       }
     } catch (e) {}
+    // Remote combatants are server-authoritative; never predict their health or death locally.
+    return false;
   }
   bot.hp -= dmg;
   if (opts.point) bloodBurst(game, opts.point, 0.35);
@@ -11783,6 +11785,28 @@ class RenderWsTransport {
           }
           return;
         }
+        if (msg.t === 'player_shoot' && msg.id && msg.id !== Online.myId) {
+          const shooter = Online.puppets.get(msg.id);
+          if (shooter) shooter.muzzleT = 0.09;
+          return;
+        }
+        if (msg.t === 'player_killed') {
+          const game = App.game;
+          if (game && msg.killerId === Online.myId) {
+            game.player.kills = Number(msg.killerKills) || ((game.player.kills || 0) + 1);
+            uiShowKillPopup(msg.victimName || 'PLAYER', !!msg.headshot);
+          }
+          if (msg.killerName && msg.victimName) uiKillFeed(msg.killerName, msg.victimName, {
+            headshot: !!msg.headshot, playerKiller: msg.killerId === Online.myId,
+            playerVictim: msg.victimId === Online.myId, icon: msg.icon || msg.weapon || 'AR'
+          });
+          return;
+        }
+        if (msg.t === 'match_end') {
+          onlineStatus('انتهت المباراة — النتيجة ' + ((msg.teamScore || []).join(' : ')));
+          if (App.game && App.game.phase !== 'ended') finishMatch(App.game);
+          return;
+        }
         if (msg.t === 'player_hit' && msg.targetId === Online.myId) {
           handleRoomMessage(topic, {
             t: 'hit',
@@ -11829,7 +11853,9 @@ class RenderWsTransport {
     if (!msg || !msg.t) return;
     let out = null;
     if (msg.t === 'state') {
-      out = { t: 'move', x: msg.x, y: msg.y, z: msg.z, yaw: msg.yaw, crouch: !!msg.crouch };
+      out = { t: 'move', x: msg.x, y: msg.y, z: msg.z, vx: msg.vx, vy: msg.vy, vz: msg.vz,
+        yaw: msg.yaw, crouch: !!msg.crouch, prone: !!msg.prone, lean: msg.lean || 0,
+        onGround: msg.onGround !== false, animState: msg.animState || 'idle' };
     } else if (msg.t === 'start') {
       out = { t: 'start_match' };
     } else if (msg.t === 'hit') {
@@ -12084,6 +12110,11 @@ function startStateSync() {
         yaw: Math.round(g.player.yaw * 100) / 100,
         hp: Math.round(g.player.hp), maxHp: g.player.maxHp || 150, kills: g.player.kills || 0, deaths: g.player.deaths || 0,
         alive: g.player.alive ? 1 : 0, firing: Input.mouseDown ? 1 : 0, crouch: g.player.crouch ? 1 : 0,
+        vx: g.player.vel ? Math.round(g.player.vel.x * 100) / 100 : 0,
+        vy: g.player.vel ? Math.round(g.player.vel.y * 100) / 100 : 0,
+        vz: g.player.vel ? Math.round(g.player.vel.z * 100) / 100 : 0,
+        prone: !!g.player.prone, lean: g.player.lean || 0, onGround: g.player.onGround !== false,
+        animState: g.player.alive ? (g.player.vel && Math.hypot(g.player.vel.x, g.player.vel.z) > 0.35 ? 'run' : 'idle') : 'dead',
         icon: (g.player.weapon && g.player.weapon.icon) || 'AR'
       }));
     } catch (e) {}
