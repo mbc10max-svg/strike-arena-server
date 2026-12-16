@@ -82,6 +82,12 @@ function buildWorldState(room) {
 function cancelQuickMatchCountdown(room) {
   if (room.quickCountdownTimer) { clearInterval(room.quickCountdownTimer); room.quickCountdownTimer = null; }
 }
+function cancelStartCountdown(room) {
+  if (room && room.startCountdownTimer) {
+    clearInterval(room.startCountdownTimer);
+    room.startCountdownTimer = null;
+  }
+}
 function makeBot(room, index, team) {
   const sp=spawnPos(team,index);
   return {id:'bot_'+room.code+'_'+(index+1),name:['RAVEN','GHOST','VIPER','NOVA','TITAN','ZERO','FALCON','ECHO','BLAZE','ONYX'][index%10],
@@ -106,7 +112,8 @@ function scheduleQuickMatchStart(room) {
 }
 function startMatch(room) {
   if(room.phase==='playing')return;
-  cancelQuickMatchCountdown(room);room.phase='playing';room.teamScore=[0,0];room.matchEndsAt=Date.now()+5*60*1000;room.bots=new Map();
+  cancelQuickMatchCountdown(room);
+  cancelStartCountdown(room);room.phase='playing';room.teamScore=[0,0];room.matchEndsAt=Date.now()+5*60*1000;room.bots=new Map();
   let bi=0,ri=0;
   for(const p of room.players.values()){
     const sp=spawnPos(p.team,p.team===0?bi++:ri++);
@@ -178,6 +185,7 @@ function endMatch(room) {
   if (room.phase !== 'playing') return;
   room.phase = 'lobby';
   cancelQuickMatchCountdown(room);
+  cancelStartCountdown(room);
   room.bots = new Map();
   for (const p of room.players.values()) p.ready = false;
   broadcast(room, { t: 'match_end', teamScore: room.teamScore });
@@ -187,6 +195,8 @@ function endMatch(room) {
 function removePlayer(room, playerId, disconnected = false) {
   const p = room.players.get(playerId);
   if (!p) return;
+  // A lobby countdown belongs to the current lobby membership; cancel it if anyone leaves.
+  cancelStartCountdown(room);
   // Quick-match slots must be freed immediately so another player can fill a disconnect.
   if (disconnected && room.quickMatch) disconnected = false;
   if (disconnected) {
@@ -202,6 +212,8 @@ function removePlayer(room, playerId, disconnected = false) {
   broadcast(room, { t: 'player_left', id: p.id, name: p.name });
   if (room.players.size === 0) {
     clearInterval(room.loop);
+    cancelQuickMatchCountdown(room);
+    cancelStartCountdown(room);
     rooms.delete(room.code);
     return;
   }
@@ -218,6 +230,7 @@ function getOrCreateRoom(code, hostPlayer, mapId = 'arena', killLimit = 25, quic
     hostId: hostPlayer.id,
     quickMatch: !!quickMatch,
     quickCountdownTimer: null,
+    startCountdownTimer: null,
     mapId,
     killLimit: Number(killLimit) || 25,
     phase: 'lobby',
@@ -280,7 +293,14 @@ function adsApi(req,res,p){
  return false;
 }
 const server = http.createServer((req, res) => {
-  const reqPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  let reqPath;
+  try {
+    reqPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  } catch (e) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Bad Request');
+    return;
+  }
   if (adsApi(req, res, reqPath)) return;
   if (reqPath === '/health' || reqPath === '/status') {
     const playerCount = Array.from(rooms.values()).reduce((n, room) => n + room.players.size, 0);
@@ -292,9 +312,10 @@ const server = http.createServer((req, res) => {
 
   let relPath = reqPath === '/' ? (fs.existsSync(path.join(ROOT_DIR, 'index.html')) ? 'index.html' : 'strike_arena-pc.html') : reqPath.replace(/^\/+/, '');
   const safePath = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '');
-  const fullPath = path.join(ROOT_DIR, safePath);
+  const fullPath = path.resolve(ROOT_DIR, safePath);
+  const relativePath = path.relative(ROOT_DIR, fullPath);
 
-  if (!fullPath.startsWith(ROOT_DIR) || safePath === 'server.js' || safePath === 'package.json' || safePath === 'render.yaml') {
+  if (relativePath === '..' || relativePath.startsWith('..' + path.sep) || path.isAbsolute(relativePath) || safePath === 'server.js' || safePath === 'package.json' || safePath === 'render.yaml') {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Forbidden');
     return;
@@ -431,14 +452,19 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.t === 'start_match' && currentRoom.hostId === me.id) {
+      const roomToStart = currentRoom;
+      if (roomToStart.phase !== 'lobby' || roomToStart.startCountdownTimer) return;
       let sec = 3;
-      const timer = setInterval(() => {
-        if (!rooms.has(currentRoom.code)) { clearInterval(timer); return; }
+      roomToStart.startCountdownTimer = setInterval(() => {
+        if (!rooms.has(roomToStart.code) || roomToStart.phase !== 'lobby' || !roomToStart.players.has(me.id) || !roomToStart.players.get(me.id).connected) {
+          cancelStartCountdown(roomToStart);
+          return;
+        }
         if (sec > 0) {
-          broadcast(currentRoom, { t: 'lobby_countdown', seconds: sec-- });
+          broadcast(roomToStart, { t: 'lobby_countdown', seconds: sec-- });
         } else {
-          clearInterval(timer);
-          startMatch(currentRoom);
+          cancelStartCountdown(roomToStart);
+          startMatch(roomToStart);
         }
       }, 1000);
       return;
