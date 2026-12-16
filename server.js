@@ -514,17 +514,59 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.t === 'shoot') {
-      // Ignore all firing requests while the room is in its lobby or between matches.
-      if (currentRoom.phase !== 'playing') return;
-      broadcast(currentRoom, { ...msg, t: 'player_shoot', id: me.id }, me.id);
+      // Combat is accepted only during an active match.
+      if (currentRoom.phase !== 'playing' || !me.alive) return;
+
+      const slot = ['primary', 'pistol', 'knife'].includes(String(msg.slot)) ? String(msg.slot) : 'primary';
+      const now = Date.now();
+      const minShotGap = slot === 'knife' ? 300 : (slot === 'pistol' ? 130 : 55);
+      if (me.lastShotAt && now - me.lastShotAt < minShotGap) return;
+      me.lastShotAt = now;
+
+      const finitePoint = (v) => v && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y)) && Number.isFinite(Number(v.z));
+      const origin = msg.origin;
+      const dir = msg.dir;
+      if (!finitePoint(origin) || !finitePoint(dir)) return;
+      const ox = Number(origin.x), oy = Number(origin.y), oz = Number(origin.z);
+      const dx = Number(dir.x), dy = Number(dir.y), dz = Number(dir.z);
+      const dirLength = Math.hypot(dx, dy, dz);
+      if (dirLength < 0.85 || dirLength > 1.15) return;
+      // Reject shots whose claimed origin is far from the shooter's latest server-known position.
+      if (Math.hypot(ox - me.x, oz - me.z) > 4 || Math.abs(oy - (me.y + 1.35)) > 4) return;
+
+      broadcast(currentRoom, {
+        t: 'player_shoot', id: me.id, slot,
+        origin: { x: ox, y: oy, z: oz },
+        dir: { x: dx / dirLength, y: dy / dirLength, z: dz / dirLength }
+      }, me.id);
+
       const targets = [...currentRoom.players.values(), ...Array.from((currentRoom.bots || new Map()).values())];
-      const hits = Array.isArray(msg.hits) ? msg.hits.slice(0, 8) : (msg.hitTargetId ? [{ targetId: msg.hitTargetId }] : []);
+      const hits = Array.isArray(msg.hits) ? msg.hits.slice(0, 8) : [];
+      let totalDamage = 0;
       for (const hit of hits) {
-        const target = targets.find(p => p.id === String(hit.targetId));
+        if (totalDamage >= 80 || !hit || typeof hit !== 'object') break;
+        const target = targets.find(p => p.id === String(hit.targetId || ''));
         if (!target || !target.alive || target.team === me.team) continue;
+        const tx = Number(target.x), ty = Number(target.y), tz = Number(target.z);
+        if (![tx, ty, tz].every(Number.isFinite)) continue;
+        const targetDistance = Math.hypot(tx - ox, tz - oz);
+        const maxRange = slot === 'knife' ? 3.2 : 120;
+        if (targetDistance > maxRange) continue;
+
+        // A reported impact must be close to the target's current server-known position.
+        const point = finitePoint(hit.point) ? {
+          x: Number(hit.point.x), y: Number(hit.point.y), z: Number(hit.point.z)
+        } : null;
+        if (!point || Math.hypot(point.x - tx, point.z - tz) > 2.5 || Math.abs(point.y - (ty + 1.1)) > 2.8) continue;
+
         const headshot = hit.part === 'head';
-        const damage = Number(hit.dmg) || (msg.slot === 'knife' ? 65 : (headshot ? 34 : 22));
-        damageCombatant(currentRoom, me, target, damage, { headshot, point: hit.point || null, weapon: msg.weapon || 'AR' });
+        // Ignore client-supplied damage values; calculate conservative damage on the server.
+        const baseDamage = slot === 'knife' ? 58 : (slot === 'pistol' ? (headshot ? 48 : 24) : (headshot ? 44 : 22));
+        const damage = Math.min(baseDamage, 80 - totalDamage);
+        totalDamage += damage;
+        damageCombatant(currentRoom, me, target, damage, {
+          headshot, point, weapon: slot === 'knife' ? 'COMBAT KNIFE' : (slot === 'pistol' ? 'PISTOL-9' : 'AR')
+        });
         if (currentRoom.phase !== 'playing') break;
       }
       return;
