@@ -23,24 +23,27 @@ function checkJavaScript(source, label) {
 checkJavaScript(fs.readFileSync(path.join(root, 'server.js'), 'utf8'), 'server.js');
 checkJavaScript(fs.readFileSync(path.join(root, 'languages.js'), 'utf8'), 'languages.js');
 
-const html = fs.readFileSync(path.join(root, 'strike_arena-pc.html'), 'utf8');
-const scriptTags = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-let inlineCount = 0;
+for (const htmlName of ['strike_arena-pc.html', 'strike_arena-mobile.html']) {
+  const html = fs.readFileSync(path.join(root, htmlName), 'utf8');
+  const scriptTags = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)];
+  let inlineCount = 0;
 
-for (let i = 0; i < scriptTags.length; i++) {
-  const attrs = scriptTags[i][1] || '';
-  const source = scriptTags[i][2] || '';
-  if (/\bsrc\s*=/.test(attrs) || !source.trim()) continue;
-  const typeMatch = attrs.match(/\btype\s*=\s*["']([^"']+)["']/i);
-  const type = typeMatch ? typeMatch[1].toLowerCase() : 'text/javascript';
-  if (!/(javascript|ecmascript)/.test(type)) continue;
-  inlineCount++;
-  checkJavaScript(source, 'strike_arena-pc.html inline script #' + inlineCount);
+  for (let i = 0; i < scriptTags.length; i++) {
+    const attrs = scriptTags[i][1] || '';
+    const source = scriptTags[i][2] || '';
+    if (/\\bsrc\\s*=/.test(attrs) || !source.trim()) continue;
+    const typeMatch = attrs.match(/\\btype\\s*=\\s*["']([^"']+)["']/i);
+    const type = typeMatch ? typeMatch[1].toLowerCase() : 'text/javascript';
+    if (!/(javascript|ecmascript)/.test(type)) continue;
+    inlineCount++;
+    checkJavaScript(source, htmlName + ' inline script #' + inlineCount);
+  }
+
+  if (inlineCount === 0) {
+    process.stderr.write('[SYNTAX ERROR] No inline JavaScript blocks found in ' + htmlName + '.\\n');
+    process.exitCode = 1;
+  }
 }
 
-if (inlineCount === 0) {
-  process.stderr.write('[SYNTAX ERROR] No inline JavaScript blocks found.\n');
-  process.exitCode = 1;
-}
 if (process.exitCode) process.exit(process.exitCode);
 process.stdout.write('All JavaScript syntax checks passed.\n');
