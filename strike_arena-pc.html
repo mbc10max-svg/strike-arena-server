@@ -1858,14 +1858,9 @@ body.pubg-layout .streak-chip{font-size:8px}
           <select id="onlineTeamSize">
             <option value="1">1 ضد 1</option>
             <option value="2">2 ضد 2</option>
-            <option value="3" selected>3 ضد 3</option>
+            <option value="3">3 ضد 3</option>
             <option value="4">4 ضد 4</option>
-            <option value="5">5 ضد 5</option>
-            <option value="6">6 ضد 6</option>
-            <option value="7">7 ضد 7</option>
-            <option value="8">8 ضد 8</option>
-            <option value="9">9 ضد 9</option>
-            <option value="10">10 ضد 10</option>
+            <option value="5" selected>5 ضد 5</option>
           </select>
         </div>
         <div class="setting-row">
@@ -11651,7 +11646,8 @@ class RenderWsTransport {
               classId: settings.classId,
               characterId: settings.characterId,
               mapId: (($('onlineMapSelect') || {}).value || settings.mapId || 'arena'),
-              killLimit: Number((($('onlineTeamSize') || {}).value) || 3) * 10
+              teamSize: Number((($('onlineTeamSize') || {}).value) || 5),
+              killLimit: Number((($('onlineTeamSize') || {}).value) || 5) * 10
             }));
           } else {
             ws.send(JSON.stringify({
@@ -11731,10 +11727,12 @@ class RenderWsTransport {
             t: 'lobby',
             hostId: msg.hostId,
             mapId: msg.mapId || 'arena',
-            teamSize: Math.max(1, Math.ceil((msg.maxPlayers || 10) / 2)),
+            teamSize: Math.max(1, Math.min(5, Number(msg.teamSize) || Math.ceil((msg.maxPlayers || 10) / 2))),
             players: plist.map((p) => ({ id: p.id, name: p.name }))
           };
           if (msg.hostId === Online.myId) Online.role = 'host';
+          const teamSelect = $('onlineTeamSize');
+          if (teamSelect && msg.teamSize) teamSelect.value = String(Math.max(1, Math.min(5, Number(msg.teamSize))));
           updateOnlineLobbyUI();
           return;
         }
@@ -11748,7 +11746,7 @@ class RenderWsTransport {
           for (const p of plist) {
             if (p && p.id) assignments[p.id] = p.team;
           }
-          const teamSize = Online.quickMatch ? 5 : Math.max(1, Number((($('onlineTeamSize') || {}).value) || 3));
+          const teamSize = Online.quickMatch ? 5 : Math.max(1, Math.min(5, Number(msg.teamSize || (($('onlineTeamSize') || {}).value) || 5)));
           startOnlineMatch({
             t: 'start',
             mapId: msg.mapId || 'arena',
@@ -11857,7 +11855,7 @@ class RenderWsTransport {
         yaw: msg.yaw, crouch: !!msg.crouch, prone: !!msg.prone, lean: msg.lean || 0,
         onGround: msg.onGround !== false, animState: msg.animState || 'idle' };
     } else if (msg.t === 'start') {
-      out = { t: 'start_match' };
+      out = { t: 'start_match', mapId: msg.mapId, teamSize: msg.teamSize, killLimit: msg.killLimit };
     } else if (msg.t === 'hit') {
       if (msg.origin && msg.dir && msg.point && msg.to) {
         out = { t: 'shoot', slot: msg.slot || 'primary', origin: msg.origin, dir: msg.dir,
@@ -12503,6 +12501,7 @@ function onlineBindUI() {
         t: 'start',
         mapId: (($('onlineMapSelect') || {}).value || settings.mapId),
         teamSize,
+        killLimit: teamSize * 10,
         assignments,
         hostId: Online.myId
       };
