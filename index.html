@@ -15546,6 +15546,11 @@ function updateMenu() {
       meta.coinTotalEarned = (meta.coinTotalEarned || 0) + 100;
       window.__dailyCoinsPending = 100;
       persist();
+      if (window.SAMonetization) {
+        window.SAMonetization.updateWalletUI();
+        window.__dailyCoinsPending = 0;
+        setTimeout(() => uiActionHint('مكافأة يومية +100 🪙', 1800), 700);
+      }
     }
   } catch (e) {}
   if ($('classCount')) $('classCount').textContent = CLASSES.length + ' CLASSES';
