@@ -2427,7 +2427,7 @@ button:focus-visible,
         <div id="onlineRandomPane">
           <div style="padding:12px 14px;margin:6px 0 12px;border:1px solid rgba(56,189,248,.25);border-radius:14px;background:rgba(2,132,199,.09);text-align:center">
             <div style="font-size:16px;font-weight:900;color:#e0f2fe">بحث عشوائي — 5 ضد 5</div>
-            <p style="margin:6px 0 0;font-size:12px;line-height:1.8;color:#cbd5e1">اضغط بحث للانضمام تلقائياً إلى لاعبين آخرين. تبدأ المباراة وحدها عند اكتمال 10 لاعبين.</p>
+            <p style="margin:6px 0 0;font-size:12px;line-height:1.8;color:#cbd5e1">اضغط بحث للانضمام تلقائياً؛ تبدأ المباراة بعد 20 ثانية وتُستكمل المقاعد ببوتات إذا لزم الأمر.</p>
           </div>
           <div class="modal-actions" style="margin-top:8px;gap:10px">
             <button id="quickMatchBtn" class="play-btn compact" style="flex:1;background:linear-gradient(135deg,#0284c7,#38bdf8)">بحث عن مباراة</button>
@@ -13991,7 +13991,7 @@ function handleServerMessage(msg) {
     if (msg.quickMatch) {
       if ($('onlineModalTitle')) $('onlineModalTitle').textContent = 'مطابقة عشوائية — 5 ضد 5';
       if ($('onlineModalKicker')) $('onlineModalKicker').textContent = '// RANDOM MATCHMAKING';
-      onlineStatus('تم إدخالك إلى البحث العشوائي — جاري جمع 10 لاعبين.');
+      onlineStatus('تم إدخالك إلى البحث العشوائي — بانتظار لاعبين آخرين ثم استكمال المقاعد ببوتات.');
     } else {
       onlineStatus(msg.reconnected ? ('تمت إعادة الاتصال بالغرفة ' + Online.room) : ('تم دخول الغرفة ' + Online.room + ' بنجاح'));
     }
@@ -14030,7 +14030,7 @@ function handleServerMessage(msg) {
       banner.classList.remove('hidden');
       num.textContent = String(msg.seconds || 1);
     }
-    onlineStatus(msg.quickMatch ? ('اكتمل 10 لاعبين — تبدأ المباراة خلال ' + (msg.seconds || 1) + ' ثوانٍ…') : ('تبدأ المباراة خلال ' + (msg.seconds || 1) + ' ثوانٍ…'));
+    onlineStatus('تبدأ المباراة خلال ' + (msg.seconds || 1) + ' ثوانٍ…');
     return;
   }
 
@@ -14479,6 +14479,9 @@ function handleAuthoritativeRespawn(msg) {
 }
 
 function handleAuthoritativeMatchEnd(msg) {
+  // Stop sending gameplay state after the server has ended the match.
+  if (Online.stateTimer) { clearInterval(Online.stateTimer); Online.stateTimer = null; }
+  Online.active = false;
   const g = App.game;
   if (!g) return;
   if (Array.isArray(msg.teamScore)) {
