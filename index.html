@@ -12518,14 +12518,35 @@ function pointBlockedByColliders(game, x, z, pad = 0.6) {
 function randomNavPoint(game, bot, out) {
   const ws = game.worldScale || 1;
   const B = Math.max(12, (game.bounds || 46) * 0.82);
-  let bestX = bot.pos.x, bestZ = bot.pos.z, bestScore = -Infinity;
-  for (let i = 0; i < 12; i++) {
+  let bestX = 0, bestZ = 0, bestScore = -Infinity;
+  let found = false;
+  // Prefer a clear point at a useful distance from the bot.
+  for (let i = 0; i < 32; i++) {
     const x = rand(-B, B), z = rand(-B, B);
     if (pointBlockedByColliders(game, x, z, 0.7)) continue;
     const d = Math.hypot(x - bot.pos.x, z - bot.pos.z);
     if (d < 5 * ws) continue;
     const score = -Math.abs(d - 22 * ws) + rand(0, 8);
-    if (score > bestScore) { bestScore = score; bestX = x; bestZ = z; }
+    if (score > bestScore) { bestScore = score; bestX = x; bestZ = z; found = true; }
+  }
+  // If random sampling finds no route, try nearby cardinal/diagonal escape points.
+  if (!found) {
+    const dirs = [[1,0],[-1,0],[0,1],[0,-1],[0.707,0.707],[-0.707,0.707],[0.707,-0.707],[-0.707,-0.707]];
+    for (let ring = 1; ring <= 5 && !found; ring++) {
+      for (const dir of dirs) {
+        const x = clamp(bot.pos.x + dir[0] * ring * 4 * ws, -B, B);
+        const z = clamp(bot.pos.z + dir[1] * ring * 4 * ws, -B, B);
+        if (Math.hypot(x - bot.pos.x, z - bot.pos.z) < 2 * ws) continue;
+        if (pointBlockedByColliders(game, x, z, 0.55)) continue;
+        bestX = x; bestZ = z; found = true; break;
+      }
+    }
+  }
+  // Last-resort safe point inside arena bounds; never return the bot's exact position.
+  if (!found) {
+    const a = (bot.id && String(bot.id).length ? String(bot.id).length : 1) * 2.399;
+    bestX = clamp(bot.pos.x + Math.sin(a) * 3 * ws, -B, B);
+    bestZ = clamp(bot.pos.z + Math.cos(a) * 3 * ws, -B, B);
   }
   out.set(bestX, 0, bestZ);
   return true;
@@ -12812,21 +12833,36 @@ function updateBots(game, dt) {
       }
       if (bot.hp >= 40) bot._seekPk = null;
       bot.wanderTimer -= dt;
-      const dx = bot.wander.x - bot.pos.x, dz = bot.wander.z - bot.pos.z;
-      const dist = Math.hypot(dx, dz);
+      let dx = bot.wander.x - bot.pos.x, dz = bot.wander.z - bot.pos.z;
+      let dist = Math.hypot(dx, dz);
       const seekDistNow = bot._seekPk ? Math.hypot(bot._seekPk.x - bot.pos.x, bot._seekPk.z - bot.pos.z) : 999;
       if (!bot._seekPk && !(game.mode === 'koth' && dist < 6 * ws) && (dist < 2.2 * ws || bot.wanderTimer <= 0)) {
         randomNavPoint(game, bot, bot.wander);
         bot.wanderTimer = rand(2.5, 5.5);
-      } else {
-        if (bot._detour && bot._detourT > 0) {
-          bot._detourT -= dt;
-          const ddx2 = bot._detour.x - bot.pos.x, ddz2 = bot._detour.z - bot.pos.z;
-          const dd2 = Math.hypot(ddx2, ddz2);
-          if (dd2 < 1.6) bot._detourT = 0;
-          else { move.set(ddx2 / dd2, 0, ddz2 / dd2); faceYaw = Math.atan2(ddx2, ddz2); }
+        dx = bot.wander.x - bot.pos.x; dz = bot.wander.z - bot.pos.z;
+        dist = Math.hypot(dx, dz);
+      }
+      if (bot._detour && bot._detourT > 0) {
+        bot._detourT -= dt;
+        const ddx2 = bot._detour.x - bot.pos.x, ddz2 = bot._detour.z - bot.pos.z;
+        const dd2 = Math.hypot(ddx2, ddz2);
+        if (dd2 < 1.6) bot._detourT = 0;
+        else { move.set(ddx2 / dd2, 0, ddz2 / dd2); faceYaw = Math.atan2(ddx2, ddz2); }
+      }
+      if (!(bot._detour && bot._detourT > 0)) {
+        // Guard against zero-length or invalid navigation vectors.
+        if (!Number.isFinite(dist) || dist < 0.05) {
+          randomNavPoint(game, bot, bot.wander);
+          dx = bot.wander.x - bot.pos.x; dz = bot.wander.z - bot.pos.z;
+          dist = Math.hypot(dx, dz);
         }
-        if (!(bot._detour && bot._detourT > 0)) { move.set(dx / dist, 0, dz / dist); faceYaw = Math.atan2(dx, dz); }
+        if (Number.isFinite(dist) && dist > 0.05) {
+          move.set(dx / dist, 0, dz / dist);
+          faceYaw = Math.atan2(dx, dz);
+        } else {
+          const escapeYaw = (bot.orbitPhase || 0) + (bot.strafeDir || 1) * 1.5708;
+          move.set(Math.sin(escapeYaw), 0, Math.cos(escapeYaw));
+        }
       }
     }
     // separation from other bots and from the player
