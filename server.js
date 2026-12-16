@@ -117,7 +117,7 @@ function startMatch(room) {
   let bi=0,ri=0;
   for(const p of room.players.values()){
     const sp=spawnPos(p.team,p.team===0?bi++:ri++);
-    Object.assign(p,{x:sp.x,y:sp.y,z:sp.z,yaw:sp.yaw,vx:0,vy:0,vz:0,hp:p.maxHp,shield:25,alive:true,kills:0,deaths:0});
+    Object.assign(p,{x:sp.x,y:sp.y,z:sp.z,yaw:sp.yaw,vx:0,vy:0,vz:0,hp:p.maxHp,shield:25,alive:true,kills:0,deaths:0,lastMoveAt:Date.now(),lastShotAt:0,invalidMoves:0});
   }
   let index=0;
   while(room.quickMatch && room.players.size+room.bots.size<MAX_PLAYERS){
@@ -147,7 +147,7 @@ function damageCombatant(room,attacker,target,amount,meta={}) {
       const teamCount = Array.from(room.players.values()).filter(p => p.team === target.team).length;
       const sp = spawnPos(target.team, Math.floor(Math.random() * Math.max(1, Math.min(5, teamCount))));
       Object.assign(target, { x: sp.x, y: sp.y, z: sp.z, yaw: sp.yaw, vx: 0, vy: 0, vz: 0,
-        hp: target.maxHp || 150, shield: 25, alive: true });
+        hp: target.maxHp || 150, shield: 25, alive: true, lastMoveAt: Date.now() });
       broadcast(room, { t: 'player_respawned', id: target.id, ...sp, hp: target.hp, shield: target.shield });
     }, 4000);
   }
@@ -436,7 +436,8 @@ wss.on('connection', (ws) => {
         id: pid, token, name, classId, characterId, team, ready: false, connected: true, ws,
         slot: 'primary', x: sp.x, y: sp.y, z: sp.z, vx: 0, vy: 0, vz: 0, yaw: sp.yaw,
         crouch: false, prone: false, lean: 0, hp: 150, maxHp: 150, shield: 25, alive: true,
-        kills: 0, deaths: 0, peerId: msg.peerId || null
+        kills: 0, deaths: 0, peerId: msg.peerId || null,
+        lastMoveAt: Date.now(), lastShotAt: 0, invalidMoves: 0
       };
 
       room.players.set(pid, player);
@@ -500,16 +501,34 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.t === 'move') {
-      me.x = Number(msg.x) || 0;
-      me.y = Number(msg.y) || 0;
-      me.z = Number(msg.z) || 0;
-      me.vx = Number(msg.vx) || 0;
-      me.vy = Number(msg.vy) || 0;
-      me.vz = Number(msg.vz) || 0;
-      me.yaw = Number(msg.yaw) || 0;
+      if (currentRoom.phase !== 'playing' || !me.alive) return;
+      const nx = Number(msg.x), ny = Number(msg.y), nz = Number(msg.z);
+      const nvx = Number(msg.vx), nvy = Number(msg.vy), nvz = Number(msg.vz);
+      const nyaw = Number(msg.yaw), nlean = Number(msg.lean);
+      if (![nx, ny, nz, nvx, nvy, nvz, nyaw].every(Number.isFinite)) return;
+      if (Math.abs(nx) > 300 || Math.abs(nz) > 300 || ny < -8 || ny > 60 ||
+          Math.abs(nvx) > 24 || Math.abs(nvy) > 35 || Math.abs(nvz) > 24) {
+        me.invalidMoves = (me.invalidMoves || 0) + 1;
+        if (me.invalidMoves >= 8) { try { ws.close(1008, 'Invalid movement'); } catch {} }
+        return;
+      }
+      const now = Date.now();
+      const elapsed = Math.max(0.05, Math.min(0.5, (now - (me.lastMoveAt || now)) / 1000));
+      const horizontalStep = Math.hypot(nx - me.x, nz - me.z);
+      const verticalStep = Math.abs(ny - me.y);
+      if (horizontalStep > 3 + elapsed * 18 || verticalStep > 2.5 + elapsed * 16) {
+        me.invalidMoves = (me.invalidMoves || 0) + 1;
+        if (me.invalidMoves >= 12) { try { ws.close(1008, 'Movement limit exceeded'); } catch {} }
+        return;
+      }
+      me.invalidMoves = Math.max(0, (me.invalidMoves || 0) - 1);
+      me.lastMoveAt = now;
+      me.x = nx; me.y = ny; me.z = nz;
+      me.vx = nvx; me.vy = nvy; me.vz = nvz;
+      me.yaw = Math.atan2(Math.sin(nyaw), Math.cos(nyaw));
       me.crouch = !!msg.crouch;
       me.prone = !!msg.prone;
-      me.lean = Number(msg.lean) || 0;
+      me.lean = Number.isFinite(nlean) ? Math.max(-1, Math.min(1, nlean)) : 0;
       return;
     }
 
