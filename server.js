@@ -336,7 +336,7 @@ const server = http.createServer((req, res) => {
   });
 });
 
-const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
+const wss = new WebSocketServer({ server, maxPayload: 64 * 1024, perMessageDeflate: false });
 
 wss.on('connection', (ws) => {
   let currentRoom = null;
@@ -354,7 +354,7 @@ wss.on('connection', (ws) => {
 
     if (msg.t === 'create_room' || msg.t === 'join_room' || msg.t === 'quick_match') {
       const pid = String(msg.playerId || 'p_' + Math.random().toString(36).slice(2, 10));
-      const token = String(msg.sessionToken || 'tk_' + Date.now());
+      const suppliedToken = String(msg.sessionToken || '');
       const name = String(msg.name || 'PLAYER').slice(0, 20);
       const classId = String(msg.classId || 'vanguard');
       const characterId = String(msg.characterId || 'kaen');
@@ -383,7 +383,7 @@ wss.on('connection', (ws) => {
       if (room.players.has(pid)) {
         const existing = room.players.get(pid);
         // Player IDs are visible in lobby snapshots; require the private session token to prevent account takeover.
-        if (!token || token !== existing.token) {
+        if (!suppliedToken || suppliedToken !== existing.token) {
           send(ws, { t: 'error', code: 'SESSION_INVALID', message: 'بيانات الجلسة غير صالحة. أعد فتح اللعبة وحاول الدخول مجدداً.' });
           return;
         }
@@ -413,6 +413,8 @@ wss.on('connection', (ws) => {
       const team = blueCount <= redCount ? 0 : 1;
       const sp = spawnPos(team, team === 0 ? blueCount : redCount);
 
+      // Issue an unpredictable session secret on the server; never trust a client-chosen token.
+      const token = crypto.randomBytes(32).toString('hex');
       const player = {
         id: pid, token, name, classId, characterId, team, ready: false, connected: true, ws,
         slot: 'primary', x: sp.x, y: sp.y, z: sp.z, vx: 0, vy: 0, vz: 0, yaw: sp.yaw,
