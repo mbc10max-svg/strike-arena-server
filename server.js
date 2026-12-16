@@ -73,6 +73,8 @@ function buildWorldState(room) {
       characterId: p.characterId || 'kaen', slot: p.slot || 'primary',
       x: p.x, y: p.y, z: p.z, vx: p.vx || 0, vy: p.vy || 0, vz: p.vz || 0,
       yaw: p.yaw || 0, crouch: !!p.crouch, prone: !!p.prone, lean: p.lean || 0,
+      onGround: p.onGround !== false,
+      animState: p.animState || (Math.hypot(p.vx || 0, p.vz || 0) > 0.35 ? 'run' : 'idle'),
       hp: p.hp, maxHp: p.maxHp, shield: p.shield || 0, alive: !!p.alive,
       kills: p.kills || 0, deaths: p.deaths || 0
     }))
@@ -439,7 +441,8 @@ wss.on('connection', (ws) => {
       const player = {
         id: pid, token, name, classId, characterId, team, ready: false, connected: true, ws,
         slot: 'primary', x: sp.x, y: sp.y, z: sp.z, vx: 0, vy: 0, vz: 0, yaw: sp.yaw,
-        crouch: false, prone: false, lean: 0, hp: 150, maxHp: 150, shield: 25, alive: true,
+        crouch: false, prone: false, lean: 0, onGround: true, animState: 'idle',
+        hp: 150, maxHp: 150, shield: 25, alive: true,
         kills: 0, deaths: 0, peerId: msg.peerId || null,
         lastMoveAt: Date.now(), movementGraceUntil: Date.now() + 2500, lastShotAt: 0, invalidMoves: 0
       };
@@ -543,6 +546,9 @@ wss.on('connection', (ws) => {
       me.crouch = !!msg.crouch;
       me.prone = !!msg.prone;
       me.lean = Number.isFinite(nlean) ? Math.max(-1, Math.min(1, nlean)) : 0;
+      me.onGround = msg.onGround !== false && msg.onGround !== 0;
+      const anim = String(msg.animState || 'idle').slice(0, 48);
+      me.animState = /^(idle|run|jump|crouch|dead|dance(?::[a-z0-9_-]{1,32})?)$/i.test(anim) ? anim : 'idle';
       return;
     }
 
