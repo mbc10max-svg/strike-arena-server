@@ -4,7 +4,8 @@
   "description": "STRIKE ARENA Multiplayer WebSocket Server",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node scripts/check-syntax.js"
   },
   "dependencies": {
     "ws": "^8.18.0"
