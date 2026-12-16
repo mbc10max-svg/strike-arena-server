@@ -1,69 +1,7 @@
-/* STRIKE ARENA — temporary homepage ad preview.
- * Demo-only creative. It does not load third-party ads or track players.
- */
-(() => {
-  'use strict';
-  if (window.__SA_DEMO_AD__) return;
-  window.__SA_DEMO_AD__ = true;
-
-  const style = document.createElement('style');
-  style.textContent = `
-    #sa-demo-ad {
-      position:absolute; z-index:30; left:50%; bottom:22px;
-      transform:translateX(-50%); width:min(560px,calc(100% - 36px));
-      min-height:104px; box-sizing:border-box; overflow:hidden;
-      display:flex; align-items:center; gap:16px; padding:16px 20px;
-      border:1px solid rgba(92,190,255,.42); border-radius:17px;
-      color:#f8fafc; text-align:start; direction:ltr;
-      background:linear-gradient(112deg,rgba(5,15,31,.97),rgba(10,43,72,.94) 54%,rgba(13,19,37,.97));
-      box-shadow:0 12px 42px rgba(0,0,0,.42),0 0 26px rgba(14,165,233,.13);
-      backdrop-filter:blur(12px); animation:saAdIn .55s ease both;
-      font-family:inherit;
-    }
-    #sa-demo-ad:before { content:"";position:absolute;inset:-80% auto -80% -25%;width:35%;
-      transform:rotate(24deg);background:linear-gradient(90deg,transparent,rgba(125,211,252,.12),transparent);
-      animation:saAdSweep 5s ease-in-out infinite;pointer-events:none }
-    #sa-demo-ad .sa-ad-mark { flex:0 0 58px;height:58px;display:grid;place-items:center;
-      border:1px solid rgba(125,211,252,.55);border-radius:15px;
-      background:linear-gradient(145deg,#0c4a6e,#111827);color:#7dd3fc;
-      font-size:23px;font-weight:1000;letter-spacing:-2px;text-shadow:0 0 18px #38bdf8 }
-    #sa-demo-ad .sa-ad-copy { min-width:0;flex:1;position:relative }
-    #sa-demo-ad .sa-ad-label { display:inline-block;margin-bottom:5px;padding:3px 7px;
-      border:1px solid rgba(125,211,252,.35);border-radius:5px;color:#7dd3fc;
-      font-size:9px;font-weight:900;letter-spacing:1.4px }
-    #sa-demo-ad .sa-ad-title { font-size:clamp(14px,2vw,19px);font-weight:1000;line-height:1.2;
-      letter-spacing:.4px;color:#fff }
-    #sa-demo-ad .sa-ad-sub { margin-top:5px;color:#cbd5e1;font-size:11px;line-height:1.45 }
-    #sa-demo-ad .sa-ad-close { align-self:flex-start;position:relative;border:0;background:transparent;
-      color:#94a3b8;font-size:20px;cursor:pointer;padding:0 2px;line-height:1 }
-    @keyframes saAdIn { from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)} }
-    @keyframes saAdSweep { 0%,35%{left:-35%}70%,100%{left:125%} }
-    @media(max-width:620px){#sa-demo-ad{bottom:12px;min-height:88px;padding:12px;gap:11px}
-      #sa-demo-ad .sa-ad-mark{flex-basis:46px;height:46px;font-size:19px}
-      #sa-demo-ad .sa-ad-sub{font-size:10px}}
-  `;
-  document.head.appendChild(style);
-
-  function mount() {
-    const menu = document.getElementById('menu');
-    if (!menu || document.getElementById('sa-demo-ad')) return;
-    const ad = document.createElement('aside');
-    ad.id = 'sa-demo-ad';
-    ad.setAttribute('aria-label', 'STRIKE ARENA temporary advertisement preview');
-    ad.innerHTML = `
-      <div class="sa-ad-mark" aria-hidden="true">SA</div>
-      <div class="sa-ad-copy">
-        <span class="sa-ad-label">ADVERTISEMENT · DEMO</span>
-        <div class="sa-ad-title">STRIKE ARENA — ENTER THE BATTLE</div>
-        <div class="sa-ad-sub">Temporary ad preview · معاينة إعلان مؤقتة</div>
-      </div>
-      <button class="sa-ad-close" type="button" aria-label="Close ad preview" title="Close">×</button>
-    `;
-    ad.querySelector('.sa-ad-close').addEventListener('click', () => ad.remove());
-    menu.appendChild(ad);
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', mount, { once:true });
-  } else mount();
-})();
+/* STRIKE ARENA — managed ads, homepage only. */
+(()=>{'use strict';if(window.__SA_MANAGED_ADS__)return;window.__SA_MANAGED_ADS__=true;
+const st=document.createElement('style');st.textContent='#sa-managed-ad{position:absolute;z-index:30;left:50%;bottom:22px;transform:translateX(-50%);width:min(590px,calc(100% - 36px));min-height:100px;box-sizing:border-box;display:flex;align-items:center;gap:14px;padding:14px;border:1px solid rgba(92,190,255,.4);border-radius:16px;color:#fff;background:linear-gradient(112deg,#050f1f,#0a2b48 55%,#0d1325);box-shadow:0 12px 42px #0008;font-family:inherit}#sa-managed-ad .media{width:105px;height:74px;flex:0 0 105px;object-fit:cover;border-radius:9px;background:#0f172a}#sa-managed-ad .copy{min-width:0;flex:1}#sa-managed-ad .tag{color:#7dd3fc;font-size:10px;font-weight:900}#sa-managed-ad .title{font-size:17px;font-weight:900;margin:5px 0}#sa-managed-ad .body{font-size:11px;color:#cbd5e1}#sa-managed-ad .visit{display:inline-block;margin-top:8px;padding:7px 11px;border-radius:8px;background:#0ea5e9;color:#031525;text-decoration:none;font-size:11px;font-weight:900}#sa-managed-ad .close{position:absolute;left:8px;top:5px;border:0;background:none;color:#cbd5e1;font-size:20px;cursor:pointer}@media(max-width:620px){#sa-managed-ad{bottom:12px;gap:9px;padding:10px}#sa-managed-ad .media{width:70px;height:62px;flex-basis:70px}#sa-managed-ad .title{font-size:14px}}';document.head.appendChild(st);
+function esc(v){return String(v||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function show(a){const m=document.getElementById('menu');if(!m||!a||document.getElementById('sa-managed-ad'))return;const e=document.createElement('aside');e.id='sa-managed-ad';e.setAttribute('aria-label','إعلان');let media='<div class="media" style="display:grid;place-items:center;color:#7dd3fc;font-weight:900">SA</div>';if(a.mediaUrl){media=a.mediaType==='video'?'<video class="media" src="'+esc(a.mediaUrl)+'" autoplay muted loop playsinline></video>':'<img class="media" src="'+esc(a.mediaUrl)+'" alt="">';}let link=a.linkUrl?'<a class="visit" href="'+esc(a.linkUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(a.buttonText||'اعرف المزيد')+'</a>':'';e.innerHTML=media+'<div class="copy"><div class="tag">إعلان</div><div class="title">'+esc(a.title)+'</div><div class="body">'+esc(a.body)+'</div>'+link+'</div><button class="close" type="button" aria-label="إغلاق">×</button>';e.querySelector('.close').onclick=()=>e.remove();m.appendChild(e);}
+async function load(){try{const r=await fetch('/api/ads/public',{cache:'no-store'});if(!r.ok)throw Error();const d=await r.json();if(d.ads&&d.ads.length)show(d.ads[0]);else show({title:'STRIKE ARENA — ENTER THE BATTLE',body:'معاينة إعلان مؤقتة'});}catch(e){show({title:'STRIKE ARENA — ENTER THE BATTLE',body:'معاينة إعلان مؤقتة'});}}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',load,{once:true});else load();})();
