@@ -341,8 +341,25 @@ const wss = new WebSocketServer({ server, maxPayload: 64 * 1024, perMessageDefla
 wss.on('connection', (ws) => {
   let currentRoom = null;
   let currentPlayerId = null;
+  // Allow normal 20 Hz movement plus combat traffic, while limiting message floods.
+  let messageWindowStartedAt = Date.now();
+  let messageWindowCount = 0;
 
-  ws.on('message', (raw) => {
+  ws.on('message', (raw, isBinary) => {
+    if (isBinary) {
+      try { ws.close(1003, 'Text messages only'); } catch {}
+      return;
+    }
+    const now = Date.now();
+    if (now - messageWindowStartedAt >= 10000) {
+      messageWindowStartedAt = now;
+      messageWindowCount = 0;
+    }
+    messageWindowCount++;
+    if (messageWindowCount > 600) {
+      try { ws.close(1008, 'Message rate exceeded'); } catch {}
+      return;
+    }
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
     if (!msg || !msg.t) return;
