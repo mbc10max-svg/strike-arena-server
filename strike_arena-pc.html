@@ -1908,6 +1908,7 @@ body.pubg-layout .streak-chip{font-size:8px}
       <div id="onlineStatusText" class="online-status-text">جاهز للاتصال</div>
       <div class="modal-actions">
         <button id="onlineStartBtn" class="play-btn compact hidden" style="width:auto;">بدء المعركة</button>
+        <button id="quickMatchBtn" class="play-btn compact" style="width:auto;">بحث عشوائي — 5 ضد 5</button>
         <button id="connectBtn" class="play-btn compact" style="width:auto;">اتصال بالغرفة</button>
         <button id="cancelBtn" class="ghost-btn">إلغاء</button>
       </div>
@@ -9784,7 +9785,23 @@ function damageBot(game, bot, dmg, attacker, opts = {}) {
     }
   }
   if (bot.isRemote && attacker && attacker === game.player && bot.remoteId) {
-    try { if (Online.signaling && Online.active && Online.topic) Online.signaling.publish(Online.topic + '/hit', JSON.stringify({ t: 'hit', from: Online.myId, fromName: attacker.name || settings.name, fromTeam: attacker.team || 0, to: bot.remoteId, dmg: Math.round(dmg * 10) / 10, head: !!opts.headshot, weapon: opts.weapon || attacker.weaponName || '', icon: attacker.icon || game.def.w.icon })); } catch (e) {}
+    try {
+      if (Online.signaling && Online.active && Online.topic) {
+        const point = opts.point || new THREE.Vector3(bot.pos.x, bot.pos.y + 1.1, bot.pos.z);
+        const origin = game.camera ? game.camera.position.clone() : new THREE.Vector3(attacker.pos.x, attacker.pos.y + 1.35, attacker.pos.z);
+        const dir = point.clone().sub(origin).normalize();
+        Online.signaling.publish(Online.topic + '/hit', JSON.stringify({
+          t: 'hit', from: Online.myId, fromName: attacker.name || settings.name,
+          fromTeam: attacker.team || 0, to: bot.remoteId, dmg: Math.round(dmg * 10) / 10,
+          head: !!opts.headshot, part: opts.headshot ? 'head' : 'body',
+          point: { x: point.x, y: point.y, z: point.z },
+          origin: { x: origin.x, y: origin.y, z: origin.z },
+          dir: { x: dir.x, y: dir.y, z: dir.z },
+          slot: attacker.weapon && attacker.weapon.slot || 'primary',
+          weapon: opts.weapon || attacker.weaponName || '', icon: attacker.icon || game.def.w.icon
+        }));
+      }
+    } catch (e) {}
   }
   bot.hp -= dmg;
   if (opts.point) bloodBurst(game, opts.point, 0.35);
@@ -11168,6 +11185,7 @@ function updateGame(game, dt) {
 
 const Online = {
   active: false,
+  quickMatch: false,
   role: null,          // 'host' or 'join'
   room: '',            // short room code (6 chars)
   signaling: null,     // MQTT-over-WebSocket client
@@ -11567,6 +11585,7 @@ function updateOnlineGuide() {
 
 function onlineInit() {
   Online.active = false;
+  Online.quickMatch = false;
   Online.role = null;
   Online.room = '';
   Online.signaling = null;
@@ -11614,7 +11633,15 @@ class RenderWsTransport {
       }, 25000);
       ws.onopen = () => {
         try {
-          if (Online.role === 'host') {
+          if (Online.role === 'quick') {
+            ws.send(JSON.stringify({
+              t: 'quick_match',
+              playerId: Online.myId,
+              name: settings.name,
+              classId: settings.classId,
+              characterId: settings.characterId
+            }));
+          } else if (Online.role === 'host') {
             ws.send(JSON.stringify({
               t: 'create_room',
               playerId: Online.myId,
@@ -11659,8 +11686,9 @@ class RenderWsTransport {
             const inp = $('roomCodeInput');
             if (inp) inp.value = Online.room;
           }
-          if (msg.isHost !== undefined) Online.role = msg.isHost ? 'host' : 'join';
-          onlineStatus('متصل بخادم Render — رمز الغرفة: ' + Online.room);
+          if (msg.quickMatch) Online.quickMatch = true;
+          if (msg.isHost !== undefined && !Online.quickMatch) Online.role = msg.isHost ? 'host' : 'join';
+          onlineStatus(Online.quickMatch ? 'تم العثور على غرفة — جارٍ تجهيز مباراة 5 ضد 5' : 'متصل بخادم Render — رمز الغرفة: ' + Online.room);
           done(true, msg);
           return;
         }
@@ -11674,6 +11702,11 @@ class RenderWsTransport {
           return;
         }
         if (msg.t === 'pong') return;
+        if (msg.t === 'quick_match_wait') {
+          Online.quickMatch = true;
+          onlineStatus('جارٍ البحث عن لاعبين 5 ضد 5 — تبدأ المباراة خلال ' + Number(msg.seconds || 0) + ' ثانية · اللاعبون: ' + Number(msg.humans || 1) + '/10');
+          return;
+        }
         if (msg.t === 'lobby_state') {
           const now = Date.now();
           const newPeers = new Map();
@@ -11713,7 +11746,7 @@ class RenderWsTransport {
           for (const p of plist) {
             if (p && p.id) assignments[p.id] = p.team;
           }
-          const teamSize = Math.max(1, Number((($('onlineTeamSize') || {}).value) || 3));
+          const teamSize = Online.quickMatch ? 5 : Math.max(1, Number((($('onlineTeamSize') || {}).value) || 3));
           startOnlineMatch({
             t: 'start',
             mapId: msg.mapId || 'arena',
@@ -11800,7 +11833,10 @@ class RenderWsTransport {
     } else if (msg.t === 'start') {
       out = { t: 'start_match' };
     } else if (msg.t === 'hit') {
-      out = { t: 'shoot', hitTargetId: msg.to, dmg: msg.dmg, weapon: msg.weapon, icon: msg.icon };
+      if (msg.origin && msg.dir && msg.point && msg.to) {
+        out = { t: 'shoot', slot: msg.slot || 'primary', origin: msg.origin, dir: msg.dir,
+          hits: [{ targetId: msg.to, point: msg.point, part: msg.part || 'body' }] };
+      }
     } else if (msg.t === 'boom') {
       out = { t: 'grenade_boom', x: msg.x, y: msg.y, z: msg.z };
     } else if (msg.t === 'bye') {
@@ -11824,6 +11860,7 @@ function onlineConnect(roomCode, role, brokerUrl, opts) {
   if (Online.connecting) return;
   Online.connecting = true;
   Online.active = false;
+  Online.quickMatch = role === 'quick';
   Online.room = String(roomCode || '').trim().toUpperCase();
   if (!Online.myId) Online.myId = 'p' + Math.random().toString(36).slice(2, 9);
   Online.role = role;
@@ -11924,7 +11961,7 @@ function updateOnlineLobbyUI() {
   if (Online.role === 'host' && Online.hostAddresses && Online.hostAddresses.length) {
     updateOnlineLocalInfo('Wi-Fi / نقطة الاتصال: العنوان ' + Online.hostAddresses.join(' ، ') + ' · المنفذ ' + Online.localPort + ' · الرمز ' + Online.room);
   }
-  if (startBtn) startBtn.classList.toggle('hidden', !(Online.role === 'host' && Online.signaling));
+  if (startBtn) startBtn.classList.toggle('hidden', Online.quickMatch || !(Online.role === 'host' && Online.signaling));
 }
 function spawnPuppet(peer, team) {
   const g = App.game;
@@ -12311,6 +12348,7 @@ function onlineLeave() {
   if (Online.lobbyTimer) { clearInterval(Online.lobbyTimer); Online.lobbyTimer = null; }
   if (Online.stateTimer) { clearInterval(Online.stateTimer); Online.stateTimer = null; }
   Online.active = false;
+  Online.quickMatch = false;
   Online.role = null;
   Online.room = '';
   if (Online.localServerStarted) { stopAndroidLocalRoom(); Online.localServerStarted = false; }
@@ -12338,6 +12376,7 @@ function onlineBindUI() {
   const onlineBtn = $('#onlineBtn');
   const roomWifiBtn = $('#roomWifiBtn');
   const connectBtn = $('#connectBtn');
+  const quickMatchBtn = $('#quickMatchBtn');
   const cancelBtn = $('#cancelBtn');
   const leaveBtnOnline = $('#leaveBtnOnline');
   const copyCodeBtn = $('#copyCodeBtn');
@@ -12374,6 +12413,18 @@ function onlineBindUI() {
     });
   }
 
+  if (quickMatchBtn) {
+    quickMatchBtn.addEventListener('click', () => {
+      if (Online.connecting || Online.active) return;
+      if (roomTransportSelect) { roomTransportSelect.value = 'render'; syncTransportRows(); }
+      const brokerVal = brokerSelect?.value || 'hivemq';
+      const brokerUrl = brokerVal === 'emqx' ? 'wss://broker.emqx.io:8084/mqtt' : 'wss://broker.hivemq.com:8884/mqtt';
+      Online.quickMatch = true;
+      onlineStatus('جارٍ الاتصال بخادم البحث عن مباراة 5 ضد 5...');
+      onlineConnect('', 'quick', brokerUrl, { transport: 'render' });
+    });
+  }
+
   if (connectBtn) {
     connectBtn.addEventListener('click', () => {
       const role = $('input[name="role"]:checked')?.value || 'host';
@@ -12394,6 +12445,7 @@ function onlineBindUI() {
 
   if (cancelBtn) {
     cancelBtn.addEventListener('click', () => {
+      if (Online.quickMatch && (Online.connecting || Online.active)) onlineLeave();
       onlineShowRoomUI(false);
     });
   }
