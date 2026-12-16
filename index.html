@@ -13981,7 +13981,7 @@ function handleServerMessage(msg) {
     const banner = $('onlineCountdownBanner');
     if (progress) progress.textContent = 'تم العثور على ' + (msg.humans || 0) + ' لاعب حقيقي. ستبدأ المباراة خلال ' + (msg.seconds || 20) + ' ثانية، ثم تُستكمل المقاعد ببوتات ذكية.';
     if (banner) banner.classList.add('hidden');
-    onlineStatus('بانتظار لاعبين حقيقيين — الحد الأدنى لاعبان');
+    onlineStatus('جاري جمع اللاعبين؛ ستبدأ المباراة بعد انتهاء مهلة البحث وتُستكمل المقاعد ببوتات ذكية.');
     return;
   }
 
