@@ -25,14 +25,14 @@ checkJavaScript(fs.readFileSync(path.join(root, 'languages.js'), 'utf8'), 'langu
 
 for (const htmlName of ['strike_arena-pc.html', 'strike_arena-mobile.html']) {
   const html = fs.readFileSync(path.join(root, htmlName), 'utf8');
-  const scriptTags = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)];
+  const scriptTags = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
   let inlineCount = 0;
 
   for (let i = 0; i < scriptTags.length; i++) {
     const attrs = scriptTags[i][1] || '';
     const source = scriptTags[i][2] || '';
-    if (/\\bsrc\\s*=/.test(attrs) || !source.trim()) continue;
-    const typeMatch = attrs.match(/\\btype\\s*=\\s*["']([^"']+)["']/i);
+    if (/\bsrc\s*=/.test(attrs) || !source.trim()) continue;
+    const typeMatch = attrs.match(/\btype\s*=\s*["']([^"']+)["']/i);
     const type = typeMatch ? typeMatch[1].toLowerCase() : 'text/javascript';
     if (!/(javascript|ecmascript)/.test(type)) continue;
     inlineCount++;
@@ -40,7 +40,7 @@ for (const htmlName of ['strike_arena-pc.html', 'strike_arena-mobile.html']) {
   }
 
   if (inlineCount === 0) {
-    process.stderr.write('[SYNTAX ERROR] No inline JavaScript blocks found in ' + htmlName + '.\\n');
+    process.stderr.write('[SYNTAX ERROR] No inline JavaScript blocks found in ' + htmlName + '.\n');
     process.exitCode = 1;
   }
 }
