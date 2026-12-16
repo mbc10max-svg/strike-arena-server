@@ -14130,7 +14130,7 @@ function renderLobbyUI(lobby) {
   const progress = $('quickMatchProgress');
   if (progress) {
     progress.classList.toggle('hidden', !isQuickMatch);
-    if (isQuickMatch) progress.textContent = 'تم العثور على ' + (lobby.playerCount || 0) + ' لاعب حقيقي. نحتاج لاعبين على الأقل؛ وبعد 20 ثانية نكمل المقاعد ببوتات ذكية.';
+    if (isQuickMatch) progress.textContent = 'تم العثور على ' + (lobby.playerCount || 0) + ' لاعب حقيقي. يمكن أن تبدأ بلاعب واحد؛ وبعد 20 ثانية نكمل المقاعد ببوتات ذكية.';
   }
   if ($('lobbyRoomCodeLabel')) $('lobbyRoomCodeLabel').textContent = lobby.roomCode || Online.room;
   if ($('lobbyPlayerCount')) $('lobbyPlayerCount').textContent = (lobby.playerCount || 0) + ' / ' + (lobby.maxPlayers || 10);
