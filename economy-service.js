@@ -130,7 +130,8 @@ async function dailyReward(req,res){
 }
 async function offers(req,res,admin){
  if(req.method==='GET'){
-  const q=await pool.query("SELECT id,title,description,item_kind AS itemkind,item_id AS itemid,price,currency,starts_at AS startsat,ends_at AS endsat,enabled FROM sa_store_offers WHERE enabled=TRUE AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>NOW()) ORDER BY updated_at DESC");
+  const sql=admin?"SELECT id,title,description,item_kind AS itemkind,item_id AS itemid,price,currency,starts_at AS startsat,ends_at AS endsat,enabled FROM sa_store_offers ORDER BY updated_at DESC":"SELECT id,title,description,item_kind AS itemkind,item_id AS itemid,price,currency,starts_at AS startsat,ends_at AS endsat,enabled FROM sa_store_offers WHERE enabled=TRUE AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>NOW()) ORDER BY updated_at DESC";
+  const q=await pool.query(sql);
   return reply(res,200,{offers:q.rows});
  }
  if(!admin)return reply(res,404,{error:'المسار غير موجود.'});
