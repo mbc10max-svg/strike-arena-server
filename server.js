@@ -301,7 +301,7 @@ let adsState = { ads: [] };
 try { if (fs.existsSync(ADS_FILE)) { const d=JSON.parse(fs.readFileSync(ADS_FILE,'utf8')); if(Array.isArray(d.ads)) adsState=d; } } catch(e) { console.error('Ads data read failed:',e.message); }
 function saveAds(){const tmp=ADS_FILE+'.tmp';fs.writeFileSync(tmp,JSON.stringify(adsState,null,2),{mode:0o600});fs.renameSync(tmp,ADS_FILE);}
 function reply(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
-function bodyJson(req,maxBytes=65536){return new Promise((resolve,reject)=>{let b='';req.on('data',c=>{b+=c;if(b.length>maxBytes){reject(Error('الطلب كبير جداً'));req.destroy();}});req.on('end',()=>{try{resolve(b?JSON.parse(b):{});}catch(e){reject(Error('بيانات غير صحيحة'));}});req.on('error',reject);});}
+function bodyJson(req,maxBytes=65536){return new Promise((resolve,reject)=>{let b='',tooLarge=false;req.on('data',c=>{if(tooLarge)return;b+=c;if(b.length>maxBytes){tooLarge=true;b='';}});req.on('end',()=>{if(tooLarge){reject(Error('الطلب كبير جداً'));return;}try{resolve(b?JSON.parse(b):{});}catch(e){reject(Error('بيانات غير صحيحة'));}});req.on('error',reject);});}
 function safeUrl(v){if(!v)return true;try{const u=new URL(v);return u.protocol==='https:'||u.protocol==='http:';}catch(e){return false;}}
 function safeAdMediaUrl(v){return safeUrl(v)||/^\/uploads\/[A-Za-z0-9_-]+\.(?:jpe?g|png|webp|gif|mp4|webm)$/i.test(String(v||''));}
 function isAllowedAdFileType(mime,buf){
