@@ -185,17 +185,17 @@ async function run() {
     assert.equal(killStart.humanCount, 1);
     assert.equal(killStart.botCount, 1);
     const shooterId = 'test-kill-host';
-    const shooter = killStart.players.find((p) => p.id === shooterId);
-    const killBot = killStart.players.find((p) => p.isBot && p.team !== shooter.team);
+    const botTestShooter = killStart.players.find((p) => p.id === shooterId);
+    const killBot = killStart.players.find((p) => p.isBot && p.team !== botTestShooter.team);
     assert.ok(killBot, 'the solo player must face one enemy server bot');
-    const origin = { x: shooter.x, y: (Number(shooter.y) || 0) + 1.35, z: shooter.z };
-    const point = { x: killBot.x, y: (Number(killBot.y) || 0) + 1.1, z: killBot.z };
-    const dx = point.x - origin.x, dy = point.y - origin.y, dz = point.z - origin.z;
-    const length = Math.hypot(dx, dy, dz) || 1;
-    const dir = { x: dx / length, y: dy / length, z: dz / length };
+    const botTestOrigin = { x: botTestShooter.x, y: (Number(botTestShooter.y) || 0) + 1.35, z: botTestShooter.z };
+    const botTestPoint = { x: killBot.x, y: (Number(killBot.y) || 0) + 1.1, z: killBot.z };
+    const botTestDx = botTestPoint.x - botTestOrigin.x, botTestDy = botTestPoint.y - botTestOrigin.y, botTestDz = botTestPoint.z - botTestOrigin.z;
+    const botTestLength = Math.hypot(botTestDx, botTestDy, botTestDz) || 1;
+    const botTestDir = { x: botTestDx / botTestLength, y: botTestDy / botTestLength, z: botTestDz / botTestLength };
     let confirmedKill = null;
     for (let shotIndex = 0; shotIndex < 12 && !confirmedKill; shotIndex++) {
-      killHost.send({ t: 'shoot', slot: 'primary', origin, dir, hits: [{ targetId: killBot.id, point, part: 'body' }] });
+      killHost.send({ t: 'shoot', slot: 'primary', origin: botTestOrigin, dir: botTestDir, hits: [{ targetId: killBot.id, point: botTestPoint, part: 'body' }] });
       const hit = await killHost.waitFor((m) => m.t === 'player_hit' &&
         m.shooterId === shooterId && m.targetId === killBot.id, 1400);
       console.log('[BOT REGRESSION] hit', shotIndex + 1, 'hp=', hit.hp, 'damage=', hit.dmg);
