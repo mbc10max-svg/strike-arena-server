@@ -564,7 +564,7 @@ kbd{
 .sb-title small{display:block;font-family:var(--font);font-size:10px;letter-spacing:.5px;color:var(--muted);margin-top:4px;direction:rtl;text-align:left;}
 .sb-meta{font-family:var(--mono);font-size:9px;letter-spacing:1.4px;color:var(--accent);}
 .sb-table{width:min(760px,92vw);border:1px solid var(--line-strong);background:rgba(8,12,20,.97);clip-path:var(--clip);box-shadow:0 24px 70px rgba(0,0,0,.5);}
-.sb-row{display:grid;grid-template-columns:44px 1fr 100px 90px 80px 80px;align-items:center;padding:9px 18px;font-size:12px;border-top:1px solid rgba(255,255,255,.05);direction:rtl;}
+.sb-row{display:grid;grid-template-columns:24px minmax(0,1fr) 42px 52px 42px 38px 40px;align-items:center;padding:8px 10px;gap:2px;font-size:11px;border-top:1px solid rgba(255,255,255,.05);direction:rtl;}
 .sb-header{font-family:var(--mono);font-size:8px;letter-spacing:1.2px;color:#93a1b5;border-top:0;background:rgba(255,255,255,.045);}
 .sb-header span:nth-child(2){text-align:right;}
 .sb-header span:nth-child(n+3){text-align:center;}
@@ -573,7 +573,13 @@ kbd{
 .sb-rank.top1{color:var(--accent);font-weight:700;}
 .sb-name{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.4px;color:#dfe7f2;white-space:nowrap;overflow:hidden;}
 .sb-name .you-tag{font-family:var(--mono);font-size:7px;color:#111;background:var(--accent);padding:1px 4px;}
-.sb-name .bot-tag{font-family:var(--mono);font-size:7px;color:#7d899b;border:1px solid var(--line);padding:1px 4px;}
+.sb-name .bot-tag,.sb-name .remote-tag{font-family:var(--mono);font-size:7px;color:#7d899b;border:1px solid var(--line);padding:1px 4px;}
+.sb-name .remote-tag{color:#8fd9e8;border-color:rgba(143,217,232,.35);}
+.sb-crown{font-size:13px;line-height:1;color:#ffcb55;}
+.sb-damage{color:#ffcf85;}
+.pr-crown{display:inline-block;margin-left:5px;color:#ffcb55;font-size:14px;vertical-align:middle;}
+.podium-row .pr-kills{display:flex;flex-direction:column;align-items:flex-end;gap:3px;}
+.podium-row .pr-kills small{font-size:8px;color:#ffcf85;letter-spacing:.4px;}
 .sb-num{text-align:center;font-family:var(--mono);font-size:12px;color:#c7d2e0;}
 .sb-kd{text-align:center;font-family:var(--mono);font-size:10px;color:#8f9cad;}
 .sb-state{text-align:center;font-family:var(--mono);font-size:8px;letter-spacing:1px;color:var(--green);}
@@ -1581,7 +1587,7 @@ body.pubg-layout .streak-chip{font-size:8px}
         <div class="sb-meta" id="sbMeta">30 KILLS · 5:00</div>
       </div>
       <div class="sb-table">
-        <div class="sb-row sb-header"><span>#</span><span>اللاعب</span><span>إقصاءات</span><span>وفيات</span><span>K/D</span><span>الحالة</span></div>
+        <div class="sb-row sb-header"><span>#</span><span>اللاعب</span><span>قتلات</span><span>ضرر</span><span>وفيات</span><span>K/D</span><span>الحالة</span></div>
         <div id="scoreRows"></div>
       </div>
       <div class="sb-foot">أول من يصل إلى ٣٠ إقصاءً يفوز بالمعركة</div>
@@ -14748,19 +14754,32 @@ function uiToggleScoreboard(show) {
 function fillScoreboard() {
   const game = App.game;
   if (!game) return;
-  const players = getSortedPlayers(game);
-  $('sbMeta').textContent = `${game.killLimit} KILLS · ${fmtTime(game.timeLeft)}`;
+  const snapshot = Array.isArray(Online.matchPlayers) && Online.matchPlayers.length ? Online.matchPlayers : null;
+  const players = snapshot
+    ? snapshot.map((p) => ({
+        name: p.name || 'PLAYER',
+        kills: Math.max(0, Number(p.kills) || 0),
+        deaths: Math.max(0, Number(p.deaths) || 0),
+        damageDealt: Math.max(0, Math.round(Number(p.damageDealt) || 0)),
+        alive: !!p.alive,
+        isPlayer: String(p.id) === String(Online.myId),
+        isBot: !!p.isBot
+      })).sort((a, b) => b.kills - a.kills || b.damageDealt - a.damageDealt || a.deaths - b.deaths || a.name.localeCompare(b.name))
+    : getSortedPlayers(game);
+  $('sbMeta').textContent = game.killLimit + ' KILLS · ' + fmtTime(game.timeLeft);
   $('scoreRows').innerHTML = players.map((p, i) => {
     const rank = i + 1;
     const kd = (p.kills / Math.max(1, p.deaths)).toFixed(2);
-    return `<div class="sb-row ${p.isPlayer ? 'my-row' : ''}">` +
-      `<span class="sb-rank ${rank === 1 ? 'top1' : ''}">${rank}</span>` +
-      `<span class="sb-name">${escHtml(p.name)} ${p.isPlayer ? '<span class="you-tag">YOU</span>' : '<span class="bot-tag">BOT</span>'}</span>` +
-      `<span class="sb-num">${p.kills}</span>` +
-      `<span class="sb-num">${p.deaths}</span>` +
-      `<span class="sb-kd">${kd}</span>` +
-      `<span class="sb-state ${p.alive ? '' : 'dead'}">${p.alive ? 'ALIVE' : 'DEAD'}</span>` +
-      `</div>`;
+    const tag = p.isPlayer ? '<span class="you-tag">YOU</span>' : (p.isBot ? '<span class="bot-tag">BOT</span>' : '<span class="remote-tag">ONLINE</span>');
+    return '<div class="sb-row ' + (p.isPlayer ? 'my-row' : '') + '">' +
+      '<span class="sb-rank ' + (rank === 1 ? 'top1' : '') + '">' + rank + '</span>' +
+      '<span class="sb-name">' + escHtml(p.name) + (rank === 1 ? '<span class="sb-crown" title="الأكثر إقصاءً">👑</span>' : '') + tag + '</span>' +
+      '<span class="sb-num">' + p.kills + '</span>' +
+      '<span class="sb-num sb-damage">' + (Number(p.damageDealt) || 0) + '</span>' +
+      '<span class="sb-num">' + p.deaths + '</span>' +
+      '<span class="sb-kd">' + kd + '</span>' +
+      '<span class="sb-state ' + (p.alive ? '' : 'dead') + '">' + (p.alive ? 'ALIVE' : 'DEAD') + '</span>' +
+      '</div>';
   }).join('');
 }
 
@@ -14788,13 +14807,14 @@ function uiEndMatch(data) {
   $('endPodium').innerHTML = podium.map((row) =>
     `<div class="podium-row ${row.rank === 1 ? 'first' : ''}">` +
     `<span class="pr-rank">#${row.rank}</span>` +
-    `<span class="pr-name">${escHtml(row.name)}</span>` +
+    `<span class="pr-name">${row.rank === 1 ? '<span class="pr-crown" title="أفضل لاعب">👑</span>' : ''}${escHtml(row.name)}</span>` +
     `${row.isPlayer ? '<span class="pr-tag">YOU</span>' : ''}` +
-    `<span class="pr-kills">${row.kills}</span></div>`
+    `<span class="pr-kills"><b>${row.kills}</b><small>${Number(row.damageDealt) || 0} DMG</small></span></div>`
   ).join('');
 
   $('endStats').innerHTML = [
     ['KILLS', data.stats.kills],
+    ['DAMAGE', data.stats.damageDealt || 0],
     ['K/D', data.stats.kd],
     ['ACCURACY', data.stats.accuracy + '%'],
     ['HEADSHOTS', data.stats.headshots],
