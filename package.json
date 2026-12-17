@@ -8,7 +8,8 @@
     "test": "node scripts/check-syntax.js && node scripts/test-client-contracts.js && node scripts/test-server.js"
   },
   "dependencies": {
-    "ws": "^8.18.0"
+    "ws": "^8.18.0",
+    "pg": "^8.16.3"
   },
   "engines": {
     "node": ">=18.0.0"
