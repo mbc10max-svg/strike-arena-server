@@ -23,7 +23,7 @@ function checkJavaScript(source, label) {
 checkJavaScript(fs.readFileSync(path.join(root, 'server.js'), 'utf8'), 'server.js');
 checkJavaScript(fs.readFileSync(path.join(root, 'languages.js'), 'utf8'), 'languages.js');
 
-for (const htmlName of ['strike_arena-pc.html', 'strike_arena-mobile.html']) {
+for (const htmlName of ['index.html', 'strike_arena-pc.html', 'strike_arena-mobile.html']) {
   const html = fs.readFileSync(path.join(root, htmlName), 'utf8');
   const scriptTags = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
   let inlineCount = 0;
