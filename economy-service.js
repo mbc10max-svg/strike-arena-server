@@ -44,7 +44,7 @@ function unavailable(res){if(pool)return false;reply(res,503,{error:'قاعدة 
 
 async function ensureSchema(){
  if(!pool)throw new Error('DATABASE_URL is not configured');
- if(!schemaReady)schemaReady=pool.query(\`
+ if(!schemaReady)schemaReady=pool.query(`
  CREATE TABLE IF NOT EXISTS sa_players(id TEXT PRIMARY KEY,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
  CREATE TABLE IF NOT EXISTS sa_sessions(token_hash TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES sa_players(id) ON DELETE CASCADE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW());
  CREATE TABLE IF NOT EXISTS sa_wallets(player_id TEXT PRIMARY KEY REFERENCES sa_players(id) ON DELETE CASCADE,gold BIGINT NOT NULL DEFAULT 500 CHECK(gold>=0),diamonds BIGINT NOT NULL DEFAULT 0 CHECK(diamonds>=0),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
@@ -54,11 +54,11 @@ async function ensureSchema(){
  CREATE TABLE IF NOT EXISTS sa_store_offers(id TEXT PRIMARY KEY,title TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',item_kind TEXT NOT NULL,item_id TEXT NOT NULL,price BIGINT NOT NULL CHECK(price>=0),currency TEXT NOT NULL CHECK(currency IN ('gold','diamond')),starts_at TIMESTAMPTZ,ends_at TIMESTAMPTZ,enabled BOOLEAN NOT NULL DEFAULT TRUE,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
  CREATE INDEX IF NOT EXISTS sa_sessions_player_idx ON sa_sessions(player_id);
  CREATE INDEX IF NOT EXISTS sa_offers_active_idx ON sa_store_offers(enabled,starts_at,ends_at);
- \`);
+ `);
  try{await schemaReady;}catch(e){schemaReady=null;throw e;}
 }
 async function getPlayer(req){
- const token=String(req.headers.authorization||'').replace(/^Bearer\\s+/i,'').trim();
+ const token=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
  if(!token||token.length<32)return null;
  const hash=tokenHash(token);
  const q=await pool.query("SELECT player_id FROM sa_sessions WHERE token_hash=$1 AND last_seen>NOW()-INTERVAL '180 days'",[hash]);
