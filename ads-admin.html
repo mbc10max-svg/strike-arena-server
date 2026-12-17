@@ -18,11 +18,11 @@ input,textarea,select{font-size:16px;min-height:46px;padding:12px}
 #logout{width:auto;min-width:90px}
 }</style></head><body><main class="wrap"><h1>STRIKE ARENA <span style="color:#38bdf8">ADS</span></h1><p class="muted">لوحة إدارة الإعلانات — القائمة الرئيسية ومباريات الأونلاين</p>
 <section id="login" class="panel"><h2>تسجيل الدخول</h2><label>كلمة المرور<input id="password" type="password" autocomplete="current-password"></label><button id="loginBtn" class="btn">دخول</button><p id="loginStatus" class="status"></p></section>
-<section id="board" class="hidden"><div class="panel"><div style="display:flex;justify-content:space-between;flex-wrap:wrap"><h2>إضافة أو تعديل إعلان</h2><button id="logout" class="btn secondary">خروج</button></div><form id="form"><input id="id" type="hidden"><label>عنوان الإعلان<input id="title" maxlength="100" required></label><label>الوصف<textarea id="body" maxlength="240"></textarea></label><div class="grid"><label>نوع الوسيط<select id="type"><option value="image">صورة</option><option value="video">فيديو MP4 / WebM</option></select></label><label>اختيار ملف من جهازك<input id="mediaFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"></label><p id="fileStatus" class="muted">يمكنك اختيار صورة أو فيديو من الهاتف أو الكمبيوتر (حتى 8 ميجابايت).</p><label>أو رابط مباشر للصورة أو الفيديو<input id="media" type="text" placeholder="https://... أو /uploads/..."></label></div><label>مكان العرض<select id="placement"><option value="menu">القائمة الرئيسية</option><option value="online">داخل مباراة الأونلاين</option><option value="store">المتجر والعروض</option></select></label><label>رابط الوجهة عند الضغط<input id="link" type="url" placeholder="https://..."></label><label>نص الزر<input id="button" value="اعرف المزيد" maxlength="40"></label><div class="grid"><label>بداية العرض (اختياري)<input id="start" type="datetime-local"></label><label>عدد الأيام<input id="durationDays" type="number" min="0" max="3650" value="0"></label><label>عدد الساعات<input id="durationHours" type="number" min="0" max="23" value="0"></label></div><p class="muted">اترك الأيام والساعات صفراً ليبقى الإعلان فعالاً حتى توقفه يدوياً.</p><label class="check"><input id="enabled" type="checkbox" checked> الإعلان مفعّل</label><button class="btn" type="submit">حفظ الإعلان</button><button id="clear" class="btn secondary" type="button">مسح النموذج</button><p id="saveStatus" class="status"></p></form></div><div class="panel"><h2>الإعلانات الحالية</h2><div id="list"></div></div></section></main>
+<section id="board" class="hidden"><div class="panel"><div style="display:flex;justify-content:space-between;flex-wrap:wrap"><h2>إضافة أو تعديل إعلان</h2><button id="logout" class="btn secondary">خروج</button></div><form id="form"><input id="id" type="hidden"><label>عنوان الإعلان<input id="title" maxlength="100" required></label><label>الوصف<textarea id="body" maxlength="240"></textarea></label><div class="grid"><label>نوع الوسيط<select id="type"><option value="image">صورة</option><option value="video">فيديو MP4 / WebM</option></select></label><label>اختيار ملف من جهازك<input id="mediaFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"></label><p id="fileStatus" class="muted">يمكنك اختيار صورة أو فيديو من الهاتف أو الكمبيوتر (حتى 8 ميجابايت).</p><label>أو رابط مباشر للصورة أو الفيديو<input id="media" type="text" placeholder="https://... أو /uploads/..."></label></div><label>مكان العرض<select id="placement"><option value="menu">القائمة الرئيسية</option><option value="online">داخل مباراة الأونلاين</option><option value="store">المتجر والعروض</option></select></label><label>رابط الوجهة عند الضغط<input id="link" type="url" placeholder="https://..."></label><label>نص الزر<input id="button" value="اعرف المزيد" maxlength="40"></label><div class="grid"><label>بداية العرض (اختياري)<input id="start" type="datetime-local"></label><label>عدد الأيام<input id="durationDays" type="number" min="0" max="3650" value="0"></label><label>عدد الساعات<input id="durationHours" type="number" min="0" max="23" value="0"></label></div><p class="muted">اترك الأيام والساعات صفراً ليبقى الإعلان فعالاً حتى توقفه يدوياً.</p><label class="check"><input id="enabled" type="checkbox" checked> الإعلان مفعّل</label><button class="btn" type="submit">حفظ الإعلان</button><button id="clear" class="btn secondary" type="button">مسح النموذج</button><p id="saveStatus" class="status"></p></form></div><div class="panel"><h2>الإعلانات الحالية</h2><div id="list"></div></div><div class="panel" id="storeOffersPanel"><h2>عروض المتجر والعملات</h2><p class="muted">أنشئ عرضاً لسلاح أو شخصية وحدد العملة والسعر ومدة العرض. يظهر العرض تلقائياً في متجر الهاتف والكمبيوتر.</p><form id="offerForm"><input id="offerId" type="hidden"><label>عنوان العرض<input id="offerTitle" maxlength="100" required></label><label>وصف العرض<textarea id="offerDescription" maxlength="240"></textarea></label><div class="grid"><label>نوع العنصر<select id="offerKind"><option value="weapon">سلاح</option><option value="character">شخصية</option><option value="dance">رقصة</option></select></label><label>العنصر<select id="offerItemId"></select></label><label>السعر<input id="offerPrice" type="number" min="0" max="1000000" value="500" required></label><label>العملة<select id="offerCurrency"><option value="gold">ذهب</option><option value="diamond">ماس</option></select></label></div><div class="grid"><label>بداية العرض<input id="offerStart" type="datetime-local"></label><label>نهاية العرض<input id="offerEnd" type="datetime-local"></label></div><label class="check"><input id="offerEnabled" type="checkbox" checked> العرض مفعّل</label><button class="btn" type="submit">حفظ العرض</button><button id="offerClear" class="btn secondary" type="button">عرض جديد</button><p id="offerStatus" class="status"></p></form><h3>العروض الحالية</h3><div id="offerList"></div></div></section></main>
 <script>(()=>{let token='',ads=[];const $=x=>document.getElementById(x),msg=(id,s)=>$(id).textContent=s;
 async function api(url,opt={}){const r=await fetch(url,{...opt,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})}});const d=await r.json();if(!r.ok)throw Error(d.error||'تعذر تنفيذ الطلب');return d}
 function board(on){$('login').classList.toggle('hidden',on);$('board').classList.toggle('hidden',!on)}
-async function load(){ads=(await api('/api/admin/ads')).ads||[];render()}
+async function load(){ads=(await api('/api/admin/ads')).ads||[];render();await loadStoreOffers()}
 function render(){const root=$('list');root.innerHTML='';if(!ads.length){root.textContent='لا توجد إعلانات بعد.';return}ads.forEach(a=>{const box=document.createElement('div');box.className='ad';const h=document.createElement('b');h.textContent=a.title;const p=document.createElement('p');p.className='muted';p.textContent=(a.enabled?'مفعّل':'متوقف')+' · '+(a.mediaType==='video'?'فيديو':'صورة')+' · '+(a.placement==='online'?'داخل الأونلاين':'القائمة الرئيسية');box.append(h,p);[['تعديل',()=>fill(a),'secondary'],[a.enabled?'إيقاف':'تشغيل',()=>{a.enabled=!a.enabled;save()},'secondary'],['حذف',()=>{if(confirm('حذف الإعلان؟')){ads=ads.filter(x=>x.id!==a.id);save()}},'danger']].forEach(([t,fn,c])=>{const b=document.createElement('button');b.className='btn '+c;b.textContent=t;b.onclick=fn;box.appendChild(b)});root.appendChild(box)})}
 function fill(a){$('id').value=a.id;$('title').value=a.title;$('body').value=a.body||'';$('type').value=a.mediaType;$('media').value=a.mediaUrl||'';$('mediaFile').value='';$('fileStatus').textContent='اختر ملفاً جديداً لاستبدال الملف الحالي.';$('placement').value=a.placement||'menu';$('link').value=a.linkUrl||'';$('button').value=a.buttonText||'اعرف المزيد';$('start').value=a.startsAt?a.startsAt.slice(0,16):'';$('durationDays').value=Number(a.durationDays)||0;$('durationHours').value=Number(a.durationHours)||0;$('enabled').checked=!!a.enabled;window.scrollTo(0,0)}
 function clear(){ $('form').reset();$('id').value='';$('button').value='اعرف المزيد';$('durationDays').value=0;$('durationHours').value=0;$('mediaFile').value='';$('fileStatus').textContent='يمكنك اختيار صورة أو فيديو من الهاتف أو الكمبيوتر (حتى 8 ميجابايت).';$('enabled').checked=true}
@@ -32,4 +32,55 @@ async function uploadMediaFile(file){if(file.size>8*1024*1024)throw Error('حج�
 $('loginBtn').onclick=async()=>{try{const d=await api('/api/admin/login',{method:'POST',body:JSON.stringify({password:$('password').value})});token=d.token;board(true);await load()}catch(e){msg('loginStatus',e.message)}};
 $('password').onkeydown=e=>{if(e.key==='Enter')$('loginBtn').click()};$('logout').onclick=()=>{token='';board(false)};$('clear').onclick=clear;$('mediaFile').onchange=()=>{const f=$('mediaFile').files&&$('mediaFile').files[0];if(f){$('fileStatus').textContent='الملف المختار: '+f.name+' ('+(f.size/1048576).toFixed(2)+' MB)';$('type').value=f.type.startsWith('video/')?'video':'image'}};
 $('form').onsubmit=async e=>{e.preventDefault();const v=x=>$(x).value.trim();const submit=$('form').querySelector('button[type=submit]');submit.disabled=true;try{const file=$('mediaFile').files&&$('mediaFile').files[0];let mediaUrl=v('media');let mediaType=v('type');if(file){msg('saveStatus','جارٍ رفع الملف من جهازك...');mediaUrl=await uploadMediaFile(file);mediaType=file.type.startsWith('video/')?'video':'image';$('media').value=mediaUrl;$('type').value=mediaType}const days=Math.max(0,Math.min(3650,Math.floor(Number(v('durationDays'))||0)));const hours=Math.max(0,Math.min(23,Math.floor(Number(v('durationHours'))||0)));const startsAt=v('start')?new Date(v('start')).toISOString():'';const durationMs=(days*24+hours)*60*60*1000;const baseTime=startsAt?Date.parse(startsAt):Date.now();const endsAt=durationMs>0?new Date(baseTime+durationMs).toISOString():'';const id=v('id')||'ad_'+Date.now();const a={id,title:v('title'),body:v('body'),mediaType,mediaUrl,placement:v('placement')==='online'?'online':'menu',linkUrl:v('link'),buttonText:v('button'),startsAt,endsAt,durationDays:days,durationHours:hours,enabled:$('enabled').checked};if(!a.title)throw Error('اكتب عنوان الإعلان.');if(!a.mediaUrl&&!a.linkUrl)throw Error('اختر ملفاً أو أدخل رابط ملف/وجهة.');const i=ads.findIndex(x=>x.id===id);if(i<0)ads.unshift(a);else ads[i]=a;if(await save())clear()}catch(err){msg('saveStatus',err.message)}finally{submit.disabled=false}};
+
+let storeOffers=[],storeCatalog=[];
+const offerVal=id=>$(id).value.trim();
+async function loadStoreOffers(){
+ const d=await api('/api/admin/store/offers');storeOffers=d.offers||[];
+ const c=await api('/api/economy/catalog');storeCatalog=c.items||[];
+ fillOfferItems();renderStoreOffers();
+}
+function fillOfferItems(){
+ const kind=offerVal('offerKind')||'weapon',sel=$('offerItemId'),old=sel.value;
+ sel.innerHTML='';
+ storeCatalog.filter(x=>x.kind===kind).forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name+' ('+x.id+')';sel.appendChild(o)});
+ if(Array.from(sel.options).some(o=>o.value===old))sel.value=old;
+}
+function renderStoreOffers(){
+ const root=$('offerList');root.innerHTML='';
+ if(!storeOffers.length){root.textContent='لا توجد عروض متجر بعد.';return}
+ storeOffers.forEach(o=>{
+  const box=document.createElement('div');box.className='ad';
+  const title=document.createElement('b');title.textContent=o.title;
+  const p=document.createElement('p');p.className='muted';p.textContent=(o.enabled?'مفعّل':'متوقف')+' · '+o.itemkind+':'+o.itemid+' · '+(o.currency==='diamond'?'ماس':'ذهب')+' '+o.price;
+  box.append(title,p);
+  [['تعديل',()=>fillOffer(o),'secondary'],['حذف',()=>{storeOffers=storeOffers.filter(x=>x.id!==o.id);saveStoreOffers()} ,'danger']].forEach(([label,fn,cls])=>{const b=document.createElement('button');b.className='btn '+cls;b.textContent=label;b.onclick=fn;box.appendChild(b)});
+  root.appendChild(box);
+ });
+}
+function fillOffer(o){
+ $('offerId').value=o.id;$('offerTitle').value=o.title;$('offerDescription').value=o.description||'';
+ $('offerKind').value=o.itemkind;fillOfferItems();$('offerItemId').value=o.itemid;
+ $('offerPrice').value=o.price;$('offerCurrency').value=o.currency;$('offerStart').value=o.startsat?o.startsat.slice(0,16):'';
+ $('offerEnd').value=o.endsat?o.endsat.slice(0,16):'';$('offerEnabled').checked=!!o.enabled;window.scrollTo(0,0);
+}
+function clearOffer(){ $('offerForm').reset();$('offerId').value='';$('offerPrice').value=500;$('offerEnabled').checked=true;fillOfferItems();}
+async function saveStoreOffers(){
+ try{await api('/api/admin/store/offers',{method:'PUT',body:JSON.stringify({offers:storeOffers})});msg('offerStatus','تم حفظ عروض المتجر.');renderStoreOffers();}
+ catch(e){msg('offerStatus',e.message);}
+}
+$('offerKind').onchange=fillOfferItems;
+$('offerClear').onclick=clearOffer;
+$('offerForm').onsubmit=async e=>{
+ e.preventDefault();
+ const start=offerVal('offerStart')?new Date(offerVal('offerStart')).toISOString():'';
+ const end=offerVal('offerEnd')?new Date(offerVal('offerEnd')).toISOString():'';
+ const item=storeCatalog.find(x=>x.kind===offerVal('offerKind')&&x.id===offerVal('offerItemId'));
+ if(!item){msg('offerStatus','اختر عنصراً صالحاً.');return;}
+ const o={id:offerVal('offerId')||'offer_'+Date.now(),title:offerVal('offerTitle')||item.name,description:offerVal('offerDescription'),itemKind:item.kind,itemId:item.id,price:Number(offerVal('offerPrice')),currency:offerVal('offerCurrency'),startsAt:start,endsAt:end,enabled:$('offerEnabled').checked};
+ const i=storeOffers.findIndex(x=>x.id===o.id);
+ if(i<0)storeOffers.unshift(o);else storeOffers[i]=o;
+ await saveStoreOffers();clearOffer();
+};
+
 })();</script></body></html>
