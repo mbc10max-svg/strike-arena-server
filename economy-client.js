@@ -15,7 +15,7 @@ function styles(){
 }
 function modal(){
  if(el('sa-economy-store'))return;
- var e=document.createElement('section');e.id='sa-economy-store';e.innerHTML='<div class="head"><div><small style="color:#6acdf4;font-weight:900">STRIKE ARENA / STORE</small><h2>المتجر</h2></div><div id="sa-e-wallet" class="wallet"></div><div><button id="sa-e-daily" class="primary">المكافأة اليومية</button> <button id="sa-e-close" class="close">إغلاق ✕</button></div></div><div class="body"><div id="sa-e-offers" class="offers"></div><div class="tabs"><button data-kind="weapon" class="active">الأسلحة</button><button data-kind="character">الشخصيات</button><button data-kind="dance">الرقصات</button></div><div id="sa-e-grid" class="grid"></div><p class="note">المشتريات محفوظة على الخادم لهذا اللاعب وهذا الجهاز.</p></div>';
+ var e=document.createElement('section');e.id='sa-economy-store';e.innerHTML='<div class="head"><div><small style="color:#6acdf4;font-weight:900">STRIKE ARENA / STORE</small><h2>المتجر</h2></div><div id="sa-e-wallet" class="wallet"></div><div><button id="sa-e-daily" class="primary">المكافأة اليومية</button> <button id="sa-e-close" class="close">إغلاق ✕</button></div></div><div class="body"><div id="sa-e-offers" class="offers"></div><div class="tabs"><button data-kind="weapon" class="active">الأسلحة</button><button data-kind="character">الشخصيات</button><button data-kind="dance">الرقصات</button><button data-kind="outfit">الأزياء</button><button data-kind="armor">الدروع</button><button data-kind="wskin">طلاء الأسلحة</button></div><div id="sa-e-grid" class="grid"></div><p class="note">المشتريات محفوظة على الخادم لهذا اللاعب وهذا الجهاز.</p></div>';
  document.body.appendChild(e);
  el('sa-e-close').onclick=function(){e.classList.remove('open');};
  el('sa-e-daily').onclick=daily;
@@ -26,7 +26,7 @@ function render(kind){
  var root=el('sa-e-grid');if(!root||!state)return;
  var rows=catalog.filter(function(x){return x.kind===kind;});
  root.innerHTML=rows.map(function(x){
-  var yes=owned(x.kind,x.id),selected=(kind==='weapon'&&typeof settings!=='undefined'&&settings.classId===x.id)||(kind==='character'&&typeof settings!=='undefined'&&settings.characterId===x.id)||(kind==='dance'&&typeof settings!=='undefined'&&settings.danceId===x.id);
+  var yes=owned(x.kind,x.id),selected=(kind==='weapon'&&typeof settings!=='undefined'&&settings.classId===x.id)||(kind==='character'&&typeof settings!=='undefined'&&settings.characterId===x.id)||(kind==='dance'&&typeof settings!=='undefined'&&settings.danceId===x.id)||(kind==='outfit'&&typeof settings!=='undefined'&&settings.outfitId===x.id)||(kind==='armor'&&typeof settings!=='undefined'&&settings.armorSkinId===x.id)||(kind==='wskin'&&typeof settings!=='undefined'&&settings.weaponSkinId===x.id);
   var price=x.price===0?'مجاني':(x.currency==='diamond'?'💎 ':'🪙 ')+Number(x.price).toLocaleString();
   var action=yes?(selected?'مجهّز ✓':'استخدم'):'شراء';
   return '<article class="item"><h3>'+esc(x.name)+'</h3><p>'+(kind==='weapon'?'سلاح قتالي':kind==='character'?'شخصية قتالية':'رقصة')+'</p><div class="price">'+(yes?'مملوك ✓':price)+'</div><button data-kind="'+esc(kind)+'" data-id="'+esc(x.id)+'" '+(selected?'disabled':'')+'>'+action+'</button></article>';
