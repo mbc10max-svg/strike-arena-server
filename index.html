@@ -15248,11 +15248,11 @@ function initUI() {
     const androidStrong = typeof isStrongAndroidDevice === 'function' && isStrongAndroidDevice();
     const androidLite = (window.__SA_ANDROID__ && !androidStrong) || settings.quality === 'low';
     renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: !androidLite, powerPreference: androidLite ? 'default' : 'high-performance', stencil: false });
-    const prCap = window.__SA_ANDROID__ ? (androidStrong ? 1.25 : 1.0) : ((settings.touchControls && Math.min(innerWidth, innerHeight) < 500) ? 1.25 : 1.5);
+    const prCap = window.__SA_ANDROID__ ? (androidStrong ? 1.4 : 0.9) : ((settings.touchControls && Math.min(innerWidth, innerHeight) < 500) ? 1.25 : 1.5);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, prCap));
     renderer.setSize(innerWidth, innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = (androidLite && !androidStrong) ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.04;
     renderer.shadowMap.enabled = gameShadowsEnabled();
     renderer.shadowMap.type = androidLite ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -15329,9 +15329,9 @@ function animate(now) {
     if (adaptTick % 2 === 0) {
       const androidLite = !!window.__SA_ANDROID__;
       const androidStrong = typeof isStrongAndroidDevice === 'function' && isStrongAndroidDevice();
-      const minPr = androidLite ? 0.55 : 0.75;
-      let dprCap = Math.min(window.devicePixelRatio || 1, window.__SA_ANDROID__ ? (androidStrong ? 1.25 : 1.0) : (settings.quality === 'low' ? 1.0 : 1.5));
-      if (emergencyLite) dprCap = Math.min(dprCap, androidLite ? 0.65 : 0.8);
+      const minPr = androidLite ? 0.36 : 0.65;
+      let dprCap = Math.min(window.devicePixelRatio || 1, window.__SA_ANDROID__ ? (androidStrong ? 1.4 : 0.9) : (settings.quality === 'low' ? 1.0 : 1.5));
+      if (emergencyLite) dprCap = Math.min(dprCap, androidLite ? 0.48 : 0.65);
       let pr = renderer.getPixelRatio();
       if (fps < 42 && pr > minPr) {
         const step = fps < 18 ? 0.2 : 0.15;
@@ -15359,7 +15359,7 @@ function animate(now) {
         settings.shadows = false;
         settings.particles = false;
         renderer.shadowMap.enabled = false;
-        renderer.setPixelRatio(Math.min(renderer.getPixelRatio(), androidLite ? 0.6 : 0.75));
+        renderer.setPixelRatio(Math.min(renderer.getPixelRatio(), androidLite ? 0.42 : 0.6));
         renderer.setSize(innerWidth, innerHeight);
         if (typeof uiActionHint === 'function') uiActionHint('تم تفعيل وضع الأداء المنخفض تلقائيًا لرفع FPS', 1800);
       }
@@ -15377,7 +15377,8 @@ function animate(now) {
       const sdt = dt / steps;
       for (let si = 0; si < steps; si++) updateGame(App.game, sdt);
     }
-    if (AudioSys.masterFilter && AudioSys.ctx && App.game.player) {
+    if (AudioSys.masterFilter && AudioSys.ctx && App.game.player && (!window.__SA_ANDROID__ || now - (App.game._audioProbeAt || 0) > 220)) {
+      App.game._audioProbeAt = now;
       const pp = App.game.player;
       let indoors = false;
       for (const c of App.game.colliders) {
@@ -15385,7 +15386,10 @@ function animate(now) {
       }
       AudioSys.masterFilter.frequency.setTargetAtTime(indoors ? 1100 : 18000, AudioSys.ctx.currentTime, 0.08);
     }
-    updateHud(dt);
+    if (!window.__SA_ANDROID__ || now - (App.game._hudAt || 0) >= 33) {
+      App.game._hudAt = now;
+      updateHud(dt);
+    }
     renderer.render(App.game.scene, App.game.camera);
   }
 
