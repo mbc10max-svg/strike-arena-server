@@ -98,6 +98,9 @@ async function purchase(req,res){
  const data=await bodyJson(req),kind=String(data.kind||''),id=String(data.id||'');
  const item=CATALOG[kind]&&CATALOG[kind][id];
  if(!item||item.price<=0)return reply(res,400,{error:'هذا العنصر غير متاح للشراء.'});
+ const offerQ=await pool.query('SELECT price,currency FROM sa_store_offers WHERE item_kind=$1 AND item_id=$2 AND enabled=TRUE AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>NOW()) ORDER BY updated_at DESC LIMIT 1',[kind,id]);
+ const purchasePrice=offerQ.rowCount?Number(offerQ.rows[0].price):item.price;
+ const purchaseCurrency=offerQ.rowCount?offerQ.rows[0].currency:item.currency;
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
@@ -105,11 +108,11 @@ async function purchase(req,res){
   if(owned.rowCount){await client.query('ROLLBACK');return reply(res,409,{error:'العنصر مملوك بالفعل.'});}
   const balance=await client.query('SELECT gold,diamonds FROM sa_wallets WHERE player_id=$1 FOR UPDATE',[playerId]);
   if(!balance.rowCount)throw new Error('wallet_missing');
-  const col=item.currency==='diamond'?'diamonds':'gold',amount=Number(balance.rows[0][col]);
-  if(amount<item.price){await client.query('ROLLBACK');return reply(res,402,{error:'رصيدك غير كافٍ من '+(col==='gold'?'الذهب':'الماس')+'.'});}
-  await client.query('UPDATE sa_wallets SET '+col+'='+col+'-$1,updated_at=NOW() WHERE player_id=$2',[item.price,playerId]);
+  const col=purchaseCurrency==='diamond'?'diamonds':'gold',amount=Number(balance.rows[0][col]);
+  if(amount<purchasePrice){await client.query('ROLLBACK');return reply(res,402,{error:'رصيدك غير كافٍ من '+(col==='gold'?'الذهب':'الماس')+'.'});}
+  await client.query('UPDATE sa_wallets SET '+col+'='+col+'-$1,updated_at=NOW() WHERE player_id=$2',[purchasePrice,playerId]);
   await client.query('INSERT INTO sa_inventory(player_id,item_kind,item_id) VALUES($1,$2,$3)',[playerId,kind,id]);
-  await client.query('INSERT INTO sa_transactions(player_id,currency,amount,reason,reference) VALUES($1,$2,$3,$4,$5)',[playerId,item.currency,-item.price,'purchase:'+kind+':'+id,crypto.randomUUID()]);
+  await client.query('INSERT INTO sa_transactions(player_id,currency,amount,reason,reference) VALUES($1,$2,$3,$4,$5)',[playerId,purchaseCurrency,-purchasePrice,'purchase:'+kind+':'+id,crypto.randomUUID()]);
   await client.query('COMMIT');
   reply(res,200,{ok:true,item:{kind,id,name:item.name},...await stateFor(playerId)});
  }catch(e){try{await client.query('ROLLBACK');}catch{}throw e;}finally{client.release();}
