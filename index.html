@@ -16796,7 +16796,7 @@ function renderVaultTab(tab) {
     }).join('');
   } else {
     const tab = Vault3D.activeTab;
-    const list = tab === 'outfits' ? VAULT_OUTFITS : (tab === 'armors' ? VAULT_ARMORS : (tab === 'dances' ? VAULT_DANCES : VAULT_WEAPON_SKINS));
+    const list = tab === 'dances' && window.SAEconomy && typeof window.SAEconomy.isOwned === 'function' ? VAULT_DANCES.filter((d) => window.SAEconomy.isOwned('dance', d.id)) : (tab === 'outfits' ? VAULT_OUTFITS : (tab === 'armors' ? VAULT_ARMORS : (tab === 'dances' ? VAULT_DANCES.slice(0, 2) : VAULT_WEAPON_SKINS)));
     const kind = tab === 'outfits' ? 'outfit' : (tab === 'armors' ? 'armor' : (tab === 'dances' ? 'dance' : 'wskin'));
     const curId = kind === 'outfit' ? settings.outfitId : (kind === 'armor' ? settings.armorSkinId : (kind === 'dance' ? settings.danceId : settings.weaponSkinId));
     grid.innerHTML = list.map((it) => {
@@ -16971,7 +16971,8 @@ function bindUI() {
   function renderDanceWheel() {
     const grid = $('danceWheelRing');
     if (!grid || !Array.isArray(VAULT_DANCES)) return;
-    grid.innerHTML = VAULT_DANCES.map((d) => {
+    const unlockedDances = window.SAEconomy && typeof window.SAEconomy.isOwned === 'function' ? VAULT_DANCES.filter((d) => window.SAEconomy.isOwned('dance', d.id)) : VAULT_DANCES.slice(0, 2);
+    grid.innerHTML = unlockedDances.map((d) => {
       const svgUrl = typeof vaultItemSVG === 'function' ? vaultItemSVG('dance', d.c1, d.c2, d.id) : '';
       const active = settings.danceId === d.id ? ' active' : '';
       return `
