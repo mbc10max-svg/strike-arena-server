@@ -1,0 +1,172 @@
+'use strict';
+const crypto = require('crypto');
+const { Pool } = require('pg');
+
+const pool = process.env.DATABASE_URL ? new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined,
+  max: 5, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000
+}) : null;
+let schemaReady = null;
+
+const CATALOG = {
+  weapon: {
+    vanguard:{name:'Vanguard',price:0,currency:'gold'}, phantom:{name:'Phantom',price:1200,currency:'gold'},
+    viper:{name:'Viper',price:900,currency:'gold'}, breacher:{name:'Breacher',price:1000,currency:'gold'},
+    specter:{name:'Specter',price:1400,currency:'gold'}, titan:{name:'Titan',price:1600,currency:'gold'},
+    ronin:{name:'Ronin',price:1100,currency:'gold'}, blazer:{name:'Blazer',price:1300,currency:'gold'},
+    havoc:{name:'Havoc',price:1500,currency:'gold'}, deadeye:{name:'Deadeye',price:1800,currency:'diamond'},
+    warden:{name:'Warden',price:1400,currency:'gold'}, maul:{name:'Maul',price:1600,currency:'gold'},
+    lance:{name:'Lance',price:1700,currency:'gold'}, crossbow:{name:'Crossbow',price:1200,currency:'gold'},
+    pyro:{name:'Pyro',price:1500,currency:'gold'}, rocket:{name:'Rocket',price:1900,currency:'gold'},
+    lever:{name:'Lever',price:1300,currency:'gold'}, minigun:{name:'Minigun',price:2200,currency:'diamond'},
+    arcweaver:{name:'Arcweaver',price:2000,currency:'diamond'}, snare:{name:'Snare',price:1400,currency:'gold'},
+    hammer:{name:'Hammer',price:1700,currency:'gold'}
+  },
+  character: {
+    kaen:{name:'Kaen',price:0,currency:'gold'}, sable:{name:'Sable',price:1800,currency:'gold'},
+    bruno:{name:'Bruno',price:1800,currency:'gold'}, vostok:{name:'Vostok',price:2000,currency:'gold'},
+    raad:{name:'Raad',price:2000,currency:'gold'}, mira:{name:'Mira',price:2200,currency:'gold'},
+    nasser:{name:'Nasser',price:2200,currency:'gold'}, layla:{name:'Layla',price:2600,currency:'gold'},
+    karim:{name:'Karim',price:3000,currency:'diamond'}
+  },
+  dance: {
+    dance_1:{name:'الرقصة الأولى',price:0,currency:'gold'},
+    dance_2:{name:'الرقصة الثانية',price:0,currency:'gold'}
+  }
+};
+const STARTER_ITEMS = ['weapon:vanguard','character:kaen','dance:dance_1','dance:dance_2'];
+
+function reply(res,status,data){if(res.writableEnded)return;res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
+function bodyJson(req,maxBytes=32768){return new Promise((resolve,reject)=>{let raw='';req.on('data',chunk=>{raw+=chunk;if(raw.length>maxBytes){reject(new Error('الطلب كبير جداً'));req.destroy();}});req.on('end',()=>{try{resolve(raw?JSON.parse(raw):{});}catch{reject(new Error('بيانات غير صحيحة'));}});req.on('error',reject);});}
+function tokenHash(token){return crypto.createHash('sha256').update(String(token)).digest('hex');}
+function unavailable(res){if(pool)return false;reply(res,503,{error:'قاعدة بيانات الاقتصاد غير مربوطة بعد. أضف DATABASE_URL في إعدادات الخدمة.'});return true;}
+
+async function ensureSchema(){
+ if(!pool)throw new Error('DATABASE_URL is not configured');
+ if(!schemaReady)schemaReady=pool.query(\`
+ CREATE TABLE IF NOT EXISTS sa_players(id TEXT PRIMARY KEY,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+ CREATE TABLE IF NOT EXISTS sa_sessions(token_hash TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES sa_players(id) ON DELETE CASCADE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW());
+ CREATE TABLE IF NOT EXISTS sa_wallets(player_id TEXT PRIMARY KEY REFERENCES sa_players(id) ON DELETE CASCADE,gold BIGINT NOT NULL DEFAULT 500 CHECK(gold>=0),diamonds BIGINT NOT NULL DEFAULT 0 CHECK(diamonds>=0),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+ CREATE TABLE IF NOT EXISTS sa_inventory(player_id TEXT NOT NULL REFERENCES sa_players(id) ON DELETE CASCADE,item_kind TEXT NOT NULL,item_id TEXT NOT NULL,acquired_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(player_id,item_kind,item_id));
+ CREATE TABLE IF NOT EXISTS sa_transactions(id BIGSERIAL PRIMARY KEY,player_id TEXT NOT NULL REFERENCES sa_players(id) ON DELETE CASCADE,currency TEXT NOT NULL CHECK(currency IN ('gold','diamond')),amount BIGINT NOT NULL,reason TEXT NOT NULL,reference TEXT UNIQUE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+ CREATE TABLE IF NOT EXISTS sa_daily_claims(player_id TEXT NOT NULL REFERENCES sa_players(id) ON DELETE CASCADE,claim_date DATE NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(player_id,claim_date));
+ CREATE TABLE IF NOT EXISTS sa_store_offers(id TEXT PRIMARY KEY,title TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',item_kind TEXT NOT NULL,item_id TEXT NOT NULL,price BIGINT NOT NULL CHECK(price>=0),currency TEXT NOT NULL CHECK(currency IN ('gold','diamond')),starts_at TIMESTAMPTZ,ends_at TIMESTAMPTZ,enabled BOOLEAN NOT NULL DEFAULT TRUE,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+ CREATE INDEX IF NOT EXISTS sa_sessions_player_idx ON sa_sessions(player_id);
+ CREATE INDEX IF NOT EXISTS sa_offers_active_idx ON sa_store_offers(enabled,starts_at,ends_at);
+ \`);
+ try{await schemaReady;}catch(e){schemaReady=null;throw e;}
+}
+async function getPlayer(req){
+ const token=String(req.headers.authorization||'').replace(/^Bearer\\s+/i,'').trim();
+ if(!token||token.length<32)return null;
+ const hash=tokenHash(token);
+ const q=await pool.query("SELECT player_id FROM sa_sessions WHERE token_hash=$1 AND last_seen>NOW()-INTERVAL '180 days'",[hash]);
+ if(!q.rowCount)return null;
+ await pool.query('UPDATE sa_sessions SET last_seen=NOW() WHERE token_hash=$1',[hash]);
+ return q.rows[0].player_id;
+}
+async function stateFor(playerId){
+ const [w,i]=await Promise.all([
+  pool.query('SELECT gold,diamonds FROM sa_wallets WHERE player_id=$1',[playerId]),
+  pool.query('SELECT item_kind,item_id FROM sa_inventory WHERE player_id=$1',[playerId])
+ ]);
+ return {playerId,wallet:{gold:Number(w.rows[0]?.gold||0),diamonds:Number(w.rows[0]?.diamonds||0)},inventory:i.rows.map(x=>x.item_kind+':'+x.item_id)};
+}
+function catalogPayload(){const rows=[];for(const [kind,items] of Object.entries(CATALOG))for(const [id,item] of Object.entries(items))rows.push({kind,id,name:item.name,price:item.price,currency:item.currency,starter:item.price===0});return rows;}
+
+async function createSession(req,res){
+ await bodyJson(req);await ensureSchema();
+ let playerId=await getPlayer(req);
+ if(playerId)return reply(res,200,await stateFor(playerId));
+ playerId=crypto.randomUUID();
+ const token=crypto.randomBytes(32).toString('hex');
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  await client.query('INSERT INTO sa_players(id) VALUES($1)',[playerId]);
+  await client.query('INSERT INTO sa_wallets(player_id,gold,diamonds) VALUES($1,500,0)',[playerId]);
+  await client.query('INSERT INTO sa_sessions(token_hash,player_id) VALUES($1,$2)',[tokenHash(token),playerId]);
+  for(const entry of STARTER_ITEMS){const [kind,id]=entry.split(':');await client.query('INSERT INTO sa_inventory(player_id,item_kind,item_id) VALUES($1,$2,$3)',[playerId,kind,id]);}
+  await client.query('COMMIT');
+  reply(res,201,{sessionToken:token,...await stateFor(playerId)});
+ }catch(e){try{await client.query('ROLLBACK');}catch{}throw e;}finally{client.release();}
+}
+async function purchase(req,res){
+ const playerId=await getPlayer(req);
+ if(!playerId)return reply(res,401,{error:'جلسة اللاعب غير صالحة. أعد تحميل اللعبة.'});
+ const data=await bodyJson(req),kind=String(data.kind||''),id=String(data.id||'');
+ const item=CATALOG[kind]&&CATALOG[kind][id];
+ if(!item||item.price<=0)return reply(res,400,{error:'هذا العنصر غير متاح للشراء.'});
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const owned=await client.query('SELECT 1 FROM sa_inventory WHERE player_id=$1 AND item_kind=$2 AND item_id=$3',[playerId,kind,id]);
+  if(owned.rowCount){await client.query('ROLLBACK');return reply(res,409,{error:'العنصر مملوك بالفعل.'});}
+  const balance=await client.query('SELECT gold,diamonds FROM sa_wallets WHERE player_id=$1 FOR UPDATE',[playerId]);
+  if(!balance.rowCount)throw new Error('wallet_missing');
+  const col=item.currency==='diamond'?'diamonds':'gold',amount=Number(balance.rows[0][col]);
+  if(amount<item.price){await client.query('ROLLBACK');return reply(res,402,{error:'رصيدك غير كافٍ من '+(col==='gold'?'الذهب':'الماس')+'.'});}
+  await client.query('UPDATE sa_wallets SET '+col+'='+col+'-$1,updated_at=NOW() WHERE player_id=$2',[item.price,playerId]);
+  await client.query('INSERT INTO sa_inventory(player_id,item_kind,item_id) VALUES($1,$2,$3)',[playerId,kind,id]);
+  await client.query('INSERT INTO sa_transactions(player_id,currency,amount,reason,reference) VALUES($1,$2,$3,$4,$5)',[playerId,item.currency,-item.price,'purchase:'+kind+':'+id,crypto.randomUUID()]);
+  await client.query('COMMIT');
+  reply(res,200,{ok:true,item:{kind,id,name:item.name},...await stateFor(playerId)});
+ }catch(e){try{await client.query('ROLLBACK');}catch{}throw e;}finally{client.release();}
+}
+async function dailyReward(req,res){
+ const playerId=await getPlayer(req);
+ if(!playerId)return reply(res,401,{error:'جلسة اللاعب غير صالحة.'});
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const claim=await client.query("INSERT INTO sa_daily_claims(player_id,claim_date) VALUES($1,(NOW() AT TIME ZONE 'UTC')::date) ON CONFLICT DO NOTHING RETURNING player_id",[playerId]);
+  if(!claim.rowCount){await client.query('ROLLBACK');return reply(res,409,{error:'استلمت المكافأة اليومية بالفعل. عد غداً.'});}
+  await client.query('UPDATE sa_wallets SET gold=gold+120,diamonds=diamonds+3,updated_at=NOW() WHERE player_id=$1',[playerId]);
+  await client.query("INSERT INTO sa_transactions(player_id,currency,amount,reason) VALUES($1,'gold',120,'daily_reward'),($1,'diamond',3,'daily_reward')",[playerId]);
+  await client.query('COMMIT');
+  reply(res,200,{ok:true,reward:{gold:120,diamonds:3},...await stateFor(playerId)});
+ }catch(e){try{await client.query('ROLLBACK');}catch{}throw e;}finally{client.release();}
+}
+async function offers(req,res,admin){
+ if(req.method==='GET'){
+  const q=await pool.query("SELECT id,title,description,item_kind AS \\"itemKind\\",item_id AS \\"itemId\\",price,currency,starts_at AS \\"startsAt\\",ends_at AS \\"endsAt\\",enabled FROM sa_store_offers WHERE enabled=TRUE AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>NOW()) ORDER BY updated_at DESC");
+  return reply(res,200,{offers:q.rows});
+ }
+ if(!admin)return reply(res,404,{error:'المسار غير موجود.'});
+ if(req.method==='PUT'){
+  const data=await bodyJson(req);
+  if(!Array.isArray(data.offers)||data.offers.length>40)return reply(res,400,{error:'قائمة العروض غير صالحة.'});
+  const client=await pool.connect();
+  try{
+   await client.query('BEGIN');await client.query('DELETE FROM sa_store_offers');
+   for(const x of data.offers){
+    const kind=String(x.itemKind||''),id=String(x.itemId||''),base=CATALOG[kind]&&CATALOG[kind][id];
+    const currency=x.currency==='diamond'?'diamond':'gold',price=Math.floor(Number(x.price));
+    if(!base||!Number.isFinite(price)||price<0||price>1000000)throw new Error('يوجد عرض بعنصر أو سعر غير صالح.');
+    const start=x.startsAt?new Date(x.startsAt):null,end=x.endsAt?new Date(x.endsAt):null;
+    if((start&&!Number.isFinite(start.getTime()))||(end&&!Number.isFinite(end.getTime()))||(start&&end&&end<=start))throw new Error('تحقق من أوقات العرض.');
+    await client.query('INSERT INTO sa_store_offers(id,title,description,item_kind,item_id,price,currency,starts_at,ends_at,enabled) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[String(x.id||crypto.randomUUID()).slice(0,64),String(x.title||base.name).slice(0,100),String(x.description||'').slice(0,240),kind,id,price,currency,start,end,x.enabled!==false]);
+   }
+   await client.query('COMMIT');return reply(res,200,{ok:true,count:data.offers.length});
+  }catch(e){try{await client.query('ROLLBACK');}catch{}throw e;}finally{client.release();}
+ }
+ return reply(res,405,{error:'طريقة الطلب غير مدعومة.'});
+}
+async function handle(req,res,pathname,options={}){
+ if(!pathname.startsWith('/api/economy/')&&pathname!=='/api/store/offers'&&!pathname.startsWith('/api/admin/store/'))return false;
+ if(unavailable(res))return true;
+ try{
+  await ensureSchema();
+  if(pathname==='/api/economy/session'&&req.method==='POST')await createSession(req,res);
+  else if(pathname==='/api/economy/state'&&req.method==='GET'){const id=await getPlayer(req);if(!id)reply(res,401,{error:'جلسة اللاعب غير صالحة.'});else reply(res,200,await stateFor(id));}
+  else if(pathname==='/api/economy/catalog'&&req.method==='GET')reply(res,200,{items:catalogPayload()});
+  else if(pathname==='/api/economy/purchase'&&req.method==='POST')await purchase(req,res);
+  else if(pathname==='/api/economy/daily-reward'&&req.method==='POST')await dailyReward(req,res);
+  else if(pathname==='/api/store/offers'&&req.method==='GET')await offers(req,res,false);
+  else if(pathname==='/api/admin/store/offers'){if(!options.admin)reply(res,401,{error:'غير مصرح.'});else await offers(req,res,true);}
+  else reply(res,404,{error:'المسار غير موجود.'});
+ }catch(e){console.error('[economy]',e.message);if(!res.writableEnded)reply(res,500,{error:'تعذر تنفيذ عملية المتجر حالياً.'});}
+ return true;
+}
+module.exports={handle};
