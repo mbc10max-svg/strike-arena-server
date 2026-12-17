@@ -10,3 +10,5 @@ services:
         value: production
       - key: ADS_ADMIN_PASSWORD
         sync: false
+      - key: DATABASE_URL
+        sync: false
