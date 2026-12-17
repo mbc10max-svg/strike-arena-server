@@ -1,7 +1,7 @@
 /* Shared STRIKE ARENA store client. */
 (function(){
 'use strict';
-var TOKEN_KEY='sa_economy_session_v1',token='',state=null,catalog=[],offers=[],busy=false;
+var TOKEN_KEY='sa_economy_session_v1',token='',state=null,catalog=[],offers=[],storeAds=[],busy=false;
 function el(id){return document.getElementById(id);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function api(path,method,body){return fetch(path,{method:method||'GET',headers:Object.assign({'Content-Type':'application/json'},token?{Authorization:'Bearer '+token}:{}),body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return {};}).then(function(d){if(!r.ok)throw new Error(d.error||'تعذر الاتصال بالخادم');return d;});});}
@@ -53,7 +53,7 @@ function choose(kind,id){
  api('/api/economy/purchase','POST',{kind:kind,id:id}).then(function(d){
   state={playerId:d.playerId,wallet:d.wallet,inventory:d.inventory};
   if(typeof settings!=='undefined'){if(!owned('weapon',settings.classId))settings.classId='vanguard';if(!owned('character',settings.characterId))settings.characterId='kaen';try{persist();}catch(e){}}
-  render(kind);toast('تم شراء '+item.name+'.');
+  render(kind);try{if(typeof renderClasses==='function')renderClasses();if(typeof renderCharacters==='function')renderCharacters();}catch(e){}toast('تم شراء '+item.name+'.');
  }).catch(function(e){toast(e.message);}).finally(function(){busy=false;});
 }
 function daily(){
@@ -64,6 +64,7 @@ function open(){
  modal();if(!state){toast('المتجر غير متصل حالياً.');return;}
  el('sa-economy-store').classList.add('open');render('weapon');showOffers();
  api('/api/store/offers').then(function(d){offers=d.offers||[];showOffers();}).catch(function(){});
+ fetch('/api/ads/public?placement=store',{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){storeAds=d.ads||[];showOffers();}).catch(function(){});
 }
 
 function filterLocked(){
