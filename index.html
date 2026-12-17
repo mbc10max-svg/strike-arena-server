@@ -15247,7 +15247,7 @@ function initUI() {
   try {
     const androidStrong = typeof isStrongAndroidDevice === 'function' && isStrongAndroidDevice();
     const androidLite = (window.__SA_ANDROID__ && !androidStrong) || settings.quality === 'low';
-    renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: !androidLite, powerPreference: 'high-performance', stencil: false, depth: true, stencilBuffer: false });
+    renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: !androidLite, powerPreference: 'high-performance', stencil: false });
     const prCap = window.__SA_ANDROID__ ? (androidStrong ? 1.4 : 0.9) : ((settings.touchControls && Math.min(innerWidth, innerHeight) < 500) ? 1.25 : 1.5);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, prCap));
     renderer.setSize(innerWidth, innerHeight);
