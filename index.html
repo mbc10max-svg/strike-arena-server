@@ -662,7 +662,7 @@ kbd{
 .sb-title small{display:block;font-family:var(--font);font-size:10px;letter-spacing:.5px;color:var(--muted);margin-top:4px;direction:rtl;text-align:left;}
 .sb-meta{font-family:var(--mono);font-size:9px;letter-spacing:1.4px;color:var(--accent);}
 .sb-table{width:min(760px,92vw);border:1px solid var(--line-strong);background:rgba(8,12,20,.97);clip-path:var(--clip);box-shadow:0 24px 70px rgba(0,0,0,.5);}
-.sb-row{display:grid;grid-template-columns:44px 1fr 100px 90px 80px 80px;align-items:center;padding:9px 18px;font-size:12px;border-top:1px solid rgba(255,255,255,.05);direction:rtl;}
+.sb-row{display:grid;grid-template-columns:24px minmax(0,1fr) 42px 52px 42px 38px 40px;align-items:center;padding:8px 10px;gap:2px;font-size:11px;border-top:1px solid rgba(255,255,255,.05);direction:rtl;}
 .sb-header{font-family:var(--mono);font-size:8px;letter-spacing:1.2px;color:#93a1b5;border-top:0;background:rgba(255,255,255,.045);}
 .sb-header span:nth-child(2){text-align:right;}
 .sb-header span:nth-child(n+3){text-align:center;}
@@ -672,6 +672,9 @@ kbd{
 .sb-name{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.4px;color:#dfe7f2;white-space:nowrap;overflow:hidden;}
 .sb-name .you-tag{font-family:var(--mono);font-size:7px;color:#111;background:var(--accent);padding:1px 4px;}
 .sb-name .bot-tag{font-family:var(--mono);font-size:7px;color:#7d899b;border:1px solid var(--line);padding:1px 4px;}
+.sb-name .remote-tag{color:#86efac;border-color:rgba(74,222,128,.35);}
+.sb-name .sb-crown{font-size:13px;line-height:1;color:#ffcb55;}
+.sb-damage{color:#ffcf85;}
 .sb-num{text-align:center;font-family:var(--mono);font-size:12px;color:#c7d2e0;}
 .sb-kd{text-align:center;font-family:var(--mono);font-size:10px;color:#8f9cad;}
 .sb-state{text-align:center;font-family:var(--mono);font-size:8px;letter-spacing:1px;color:var(--green);}
@@ -1952,7 +1955,7 @@ button:focus-visible,
         <div class="sb-meta" id="sbMeta">30 KILLS · 5:00</div>
       </div>
       <div class="sb-table">
-        <div class="sb-row sb-header"><span>#</span><span>اللاعب</span><span>إقصاءات</span><span>وفيات</span><span>K/D</span><span>الحالة</span></div>
+        <div class="sb-row sb-header"><span>#</span><span>اللاعب</span><span>قتلات</span><span>ضرر</span><span>وفيات</span><span>K/D</span><span>الحالة</span></div>
         <div id="scoreRows"></div>
       </div>
       <div class="sb-foot">أول من يصل إلى ٣٠ إقصاءً يفوز بالمعركة</div>
@@ -14310,6 +14313,38 @@ function removePuppet(id) {
   }
 }
 
+
+function updateOnlineMatchHud() {
+  const game = App.game;
+  const rows = game && Array.isArray(game.authoritativeMatchPlayers) ? game.authoritativeMatchPlayers : null;
+  if (!Online.active || !rows) return;
+  const me = rows.find((p) => String(p.id) === String(Online.myId));
+  if (!me) return;
+  let hud = document.getElementById('sa-main-match-hud');
+  if (!hud) {
+    const style = document.createElement('style');
+    style.id = 'sa-main-match-hud-style';
+    style.textContent = '#sa-main-match-hud{position:fixed;z-index:32;top:calc(env(safe-area-inset-top,0px) + 68px);left:50%;transform:translateX(-50%);display:flex;gap:14px;align-items:center;padding:7px 13px;border:1px solid rgba(255,176,46,.36);border-radius:8px;background:rgba(5,10,18,.78);color:#fff;font:700 11px system-ui,sans-serif;direction:rtl;pointer-events:none;backdrop-filter:blur(8px);white-space:nowrap}#sa-main-match-hud b{font:800 16px ui-monospace,monospace;color:#ffb02e;margin-inline-start:4px}#sa-main-match-hud small{font-size:9px;color:#a9b6c8}@media(max-width:600px){#sa-main-match-hud{top:calc(env(safe-area-inset-top,0px) + 55px);gap:8px;padding:6px 9px}#sa-main-match-hud b{font-size:14px}#sa-main-match-hud small{font-size:8px}}';
+    document.head.appendChild(style);
+    hud = document.createElement('div');
+    hud.id = 'sa-main-match-hud';
+    hud.setAttribute('aria-label', 'إحصاءات المباراة');
+    hud.innerHTML = '<span><b data-kills>0</b><small>قتلات</small></span><span><b data-damage>0</b><small>ضرر</small></span><span><b data-deaths>0</b><small>وفيات</small></span>';
+    document.body.appendChild(hud);
+  }
+  hud.hidden = false;
+  const kills = hud.querySelector('[data-kills]');
+  const damage = hud.querySelector('[data-damage]');
+  const deaths = hud.querySelector('[data-deaths]');
+  if (kills) kills.textContent = String(Math.max(0, Number(me.kills) || 0));
+  if (damage) damage.textContent = String(Math.round(Number(me.damageDealt) || 0));
+  if (deaths) deaths.textContent = String(Math.max(0, Number(me.deaths) || 0));
+}
+function hideOnlineMatchHud() {
+  const hud = document.getElementById('sa-main-match-hud');
+  if (hud) hud.remove();
+}
+
 function applyAuthoritativeWorldState(wsMsg) {
   const g = App.game;
   if (!g || !wsMsg) return;
@@ -14320,6 +14355,18 @@ function applyAuthoritativeWorldState(wsMsg) {
     g.timeLeft = Number(wsMsg.timeLeft) || 0;
   }
   if (wsMsg.killLimit) g.killLimit = Number(wsMsg.killLimit);
+  if (Array.isArray(wsMsg.players)) {
+    g.authoritativeMatchPlayers = wsMsg.players.filter((pl) => pl && pl.id).map((pl) => ({
+      id: String(pl.id), name: String(pl.name || 'PLAYER'), team: Number(pl.team) || 0,
+      isBot: !!pl.isBot, kills: Math.max(0, Number(pl.kills) || 0),
+      deaths: Math.max(0, Number(pl.deaths) || 0),
+      damageDealt: Math.max(0, Math.round(Number(pl.damageDealt) || 0)),
+      damageTaken: Math.max(0, Math.round(Number(pl.damageTaken) || 0)), alive: !!pl.alive
+    }));
+    updateOnlineMatchHud();
+    const board = $('scoreboard');
+    if (board && !board.classList.contains('hidden') && g.phase !== 'ended') fillScoreboard();
+  }
 
   const seenIds = new Set();
   for (const pl of (wsMsg.players || [])) {
@@ -14328,6 +14375,8 @@ function applyAuthoritativeWorldState(wsMsg) {
         g.player.team = pl.team;
         g.player.kills = pl.kills;
         g.player.deaths = pl.deaths;
+        g.player.damageDealt = Number(pl.damageDealt) || 0;
+        g.player.damageTaken = Number(pl.damageTaken) || 0;
         if (g.player.alive && pl.alive) {
           g.player.hp = pl.hp;
           g.player.shield = pl.shield;
@@ -14369,6 +14418,8 @@ function applyAuthoritativeWorldState(wsMsg) {
     bot.maxHp = Number(pl.maxHp) || 150;
     bot.kills = Number(pl.kills) || 0;
     bot.deaths = Number(pl.deaths) || 0;
+    bot.damageDealt = Math.max(0, Number(pl.damageDealt) || 0);
+    bot.damageTaken = Math.max(0, Number(pl.damageTaken) || 0);
 
     const wasAlive = bot.alive;
     bot.alive = !!pl.alive;
@@ -14549,6 +14600,7 @@ function handleAuthoritativeMatchEnd(msg) {
   const g = App.game;
   if (!g) return;
   hideOnlineAds();
+  hideOnlineMatchHud();
   if (Array.isArray(msg.teamScore)) {
     g.teamScore = [Number(msg.teamScore[0]) || 0, Number(msg.teamScore[1]) || 0];
   }
@@ -14844,6 +14896,8 @@ function onlineLeave() {
   Online.send({ t: 'leave_room' });
   Online.active = false;
   hideOnlineAds();
+  hideOnlineMatchHud();
+  if (App.game) App.game.authoritativeMatchPlayers = null;
   Online.room = '';
   Online.lobby = null;
   Online.ready = false;
@@ -18278,19 +18332,41 @@ function uiToggleScoreboard(show) {
 function fillScoreboard() {
   const game = App.game;
   if (!game) return;
-  const players = getSortedPlayers(game);
-  $('sbMeta').textContent = `${game.killLimit} KILLS · ${fmtTime(game.timeLeft)}`;
+  const authoritative = Array.isArray(game.authoritativeMatchPlayers) && game.authoritativeMatchPlayers.length
+    ? game.authoritativeMatchPlayers
+    : null;
+  const players = authoritative
+    ? authoritative.map((p) => ({
+        id: p.id,
+        name: p.name || 'PLAYER',
+        team: Number(p.team) || 0,
+        kills: Math.max(0, Number(p.kills) || 0),
+        deaths: Math.max(0, Number(p.deaths) || 0),
+        damageDealt: Math.max(0, Math.round(Number(p.damageDealt) || 0)),
+        alive: !!p.alive,
+        isPlayer: String(p.id) === String(Online.myId),
+        isRemote: !p.isBot && String(p.id) !== String(Online.myId),
+        isBot: !!p.isBot
+      })).sort((a, b) => b.kills - a.kills || b.damageDealt - a.damageDealt || a.deaths - b.deaths || a.name.localeCompare(b.name))
+    : getSortedPlayers(game);
+  $('sbMeta').textContent = game.killLimit + ' KILLS · ' + fmtTime(game.timeLeft);
   $('scoreRows').innerHTML = players.map((p, i) => {
     const rank = i + 1;
     const kd = (p.kills / Math.max(1, p.deaths)).toFixed(2);
-    return `<div class="sb-row ${p.isPlayer ? 'my-row' : ''}">` +
-      `<span class="sb-rank ${rank === 1 ? 'top1' : ''}">${rank}</span>` +
-      `<span class="sb-name">${escHtml(p.name)} ${p.team === 0 ? '<span class="you-tag" style="background:rgba(63,214,255,.22);color:#67e8f9">BLUE</span>' : (p.team === 1 ? '<span class="you-tag" style="background:rgba(255,70,85,.22);color:#fda4af">RED</span>' : '')} ${p.isPlayer ? '<span class="you-tag">YOU</span>' : (p.isRemote ? '<span class="bot-tag" style="background:rgba(74,222,128,.18);color:#86efac">ONLINE</span>' : '<span class="bot-tag">BOT</span>')}</span>` +
-      `<span class="sb-num">${p.kills}</span>` +
-      `<span class="sb-num">${p.deaths}</span>` +
-      `<span class="sb-kd">${kd}</span>` +
-      `<span class="sb-state ${p.alive ? '' : 'dead'}">${p.alive ? 'ALIVE' : 'DEAD'}</span>` +
-      `</div>`;
+    const teamTag = p.team === 0
+      ? '<span class="you-tag" style="background:rgba(63,214,255,.22);color:#67e8f9">BLUE</span>'
+      : (p.team === 1 ? '<span class="you-tag" style="background:rgba(255,70,85,.22);color:#fda4af">RED</span>' : '');
+    const playerTag = p.isPlayer ? '<span class="you-tag">YOU</span>'
+      : (p.isRemote ? '<span class="bot-tag remote-tag">ONLINE</span>' : '<span class="bot-tag">BOT</span>');
+    return '<div class="sb-row ' + (p.isPlayer ? 'my-row' : '') + '">' +
+      '<span class="sb-rank ' + (rank === 1 ? 'top1' : '') + '">' + rank + '</span>' +
+      '<span class="sb-name">' + escHtml(p.name) + (rank === 1 ? '<span class="sb-crown" title="الأكثر إقصاءً">👑</span>' : '') + teamTag + playerTag + '</span>' +
+      '<span class="sb-num">' + p.kills + '</span>' +
+      '<span class="sb-num sb-damage">' + (Number(p.damageDealt) || 0) + '</span>' +
+      '<span class="sb-num">' + p.deaths + '</span>' +
+      '<span class="sb-kd">' + kd + '</span>' +
+      '<span class="sb-state ' + (p.alive ? '' : 'dead') + '">' + (p.alive ? 'ALIVE' : 'DEAD') + '</span>' +
+      '</div>';
   }).join('');
 }
 
