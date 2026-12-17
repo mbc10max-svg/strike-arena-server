@@ -160,9 +160,9 @@ async function run() {
     // A solo 2v2 room must be completed with three server-controlled bots.
     const botHost = makeClient(wsUrl); clients.push(botHost);
     await botHost.opened;
-    botHost.send({ t: 'create_room', playerId: 'test-bot-host', name: 'BOT_HOST', teamSize: 2, mapId: 'arena', killLimit: 1 });
+    botHost.send({ t: 'create_room', playerId: 'test-bot-host', name: 'BOT_HOST', teamSize: 2, mapId: 'arena', killLimit: 5 });
     await botHost.waitFor((m) => m.t === 'room_joined');
-    botHost.send({ t: 'start_match', teamSize: 2, killLimit: 1, mapId: 'arena' });
+    botHost.send({ t: 'start_match', teamSize: 2, killLimit: 5, mapId: 'arena' });
     const botStart = await botHost.waitFor((m) => m.t === 'match_start', 7000);
     assert.equal(botStart.teamSize, 2);
     assert.equal(botStart.humanCount, 1);
@@ -170,40 +170,50 @@ async function run() {
     assert.equal(botStart.players.length, 4);
     console.log('[OK] server fills empty private-room slots with balanced bots');
 
-    // Shoot a server-controlled enemy bot until it dies; the server must report real
-    // damage and include a complete, authoritative match-end leaderboard.
-    const botMe = botStart.players.find((p) => p.id === 'test-bot-host');
-    const enemyBot = botStart.players.find((p) => p.isBot && p.team !== botMe.team);
-    assert.ok(enemyBot, 'an enemy server bot should exist');
+    await botHost.close();
+
+    // Isolate a single server bot so the bots cannot end the round by fighting one another.
+    const killHost = makeClient(wsUrl); clients.push(killHost);
+    await killHost.opened;
+    killHost.send({ t: 'create_room', playerId: 'test-kill-host', name: 'KILL_HOST', teamSize: 1, mapId: 'arena', killLimit: 1 });
+    await killHost.waitFor((m) => m.t === 'room_joined');
+    killHost.send({ t: 'start_match', teamSize: 1, killLimit: 1, mapId: 'arena' });
+    const killStart = await killHost.waitFor((m) => m.t === 'match_start', 7000);
+    assert.equal(killStart.humanCount, 1);
+    assert.equal(killStart.botCount, 1);
+    const shooterId = 'test-kill-host';
+    const killBot = killStart.players.find((p) => p.isBot && p.team !== killStart.players.find((x) => x.id === shooterId).team);
+    assert.ok(killBot, 'the solo player must face one enemy server bot');
+
     let confirmedKill = null;
     for (let shotIndex = 0; shotIndex < 12 && !confirmedKill; shotIndex++) {
-      const state = await botHost.waitFor((m) => m.t === 'world_state' &&
-        m.players.some((p) => p.id === 'test-bot-host') && m.players.some((p) => p.id === enemyBot.id), 3000);
-      const shooter = state.players.find((p) => p.id === 'test-bot-host');
-      const target = state.players.find((p) => p.id === enemyBot.id);
+      const state = await killHost.waitFor((m) => m.t === 'world_state' &&
+        m.players.some((p) => p.id === shooterId) && m.players.some((p) => p.id === killBot.id), 2200);
+      const shooter = state.players.find((p) => p.id === shooterId);
+      const target = state.players.find((p) => p.id === killBot.id);
       assert.ok(shooter.alive, 'test player should remain alive while testing bot damage');
       if (!target.alive) break;
       const origin = { x: shooter.x, y: (Number(shooter.y) || 0) + 1.35, z: shooter.z };
       const point = { x: target.x, y: (Number(target.y) || 0) + 1.1, z: target.z };
       const dx = point.x - origin.x, dy = point.y - origin.y, dz = point.z - origin.z;
       const length = Math.hypot(dx, dy, dz) || 1;
-      botHost.send({ t: 'shoot', slot: 'primary', origin,
+      killHost.send({ t: 'shoot', slot: 'primary', origin,
         dir: { x: dx / length, y: dy / length, z: dz / length },
-        hits: [{ targetId: enemyBot.id, point, part: 'body' }] });
-      const hit = await botHost.waitFor((m) => m.t === 'player_hit' &&
-        m.shooterId === 'test-bot-host' && m.targetId === enemyBot.id, 2500);
+        hits: [{ targetId: killBot.id, point, part: 'body' }] });
+      const hit = await killHost.waitFor((m) => m.t === 'player_hit' &&
+        m.shooterId === shooterId && m.targetId === killBot.id, 1800);
       assert.ok(hit.dmg > 0, 'accepted bot hit must report positive damage');
       if (hit.hp <= 0) {
-        confirmedKill = await botHost.waitFor((m) => m.t === 'player_killed' &&
-          m.killerId === 'test-bot-host' && m.victimId === enemyBot.id, 2500);
+        confirmedKill = await killHost.waitFor((m) => m.t === 'player_killed' &&
+          m.killerId === shooterId && m.victimId === killBot.id, 1800);
       } else {
-        await new Promise((resolve) => setTimeout(resolve, 70));
+        await new Promise((resolve) => setTimeout(resolve, 60));
       }
     }
     assert.ok(confirmedKill, 'the enemy bot should die from repeated confirmed shots');
-    const matchEnd = await botHost.waitFor((m) => m.t === 'match_end' && Array.isArray(m.players), 3000);
-    const finalShooter = matchEnd.players.find((p) => p.id === 'test-bot-host');
-    const finalBot = matchEnd.players.find((p) => p.id === enemyBot.id);
+    const matchEnd = await killHost.waitFor((m) => m.t === 'match_end' && Array.isArray(m.players), 2500);
+    const finalShooter = matchEnd.players.find((p) => p.id === shooterId);
+    const finalBot = matchEnd.players.find((p) => p.id === killBot.id);
     assert.equal(finalShooter.kills, 1);
     assert.ok(finalShooter.damageDealt > 0);
     assert.equal(finalBot.deaths, 1);
