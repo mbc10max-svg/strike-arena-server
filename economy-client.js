@@ -26,7 +26,7 @@ function render(kind){
  var root=el('sa-e-grid');if(!root||!state)return;
  var rows=catalog.filter(function(x){return x.kind===kind;});
  root.innerHTML=rows.map(function(x){
-  var yes=owned(x.kind,x.id),selected=(kind==='weapon'&&typeof settings!=='undefined'&&settings.classId===x.id)||(kind==='character'&&typeof settings!=='undefined'&&settings.characterId===x.id);
+  var yes=owned(x.kind,x.id),selected=(kind==='weapon'&&typeof settings!=='undefined'&&settings.classId===x.id)||(kind==='character'&&typeof settings!=='undefined'&&settings.characterId===x.id)||(kind==='dance'&&typeof settings!=='undefined'&&settings.danceId===x.id);
   var price=x.price===0?'مجاني':(x.currency==='diamond'?'💎 ':'🪙 ')+Number(x.price).toLocaleString();
   var action=yes?(selected?'مجهّز ✓':'استخدم'):'شراء';
   return '<article class="item"><h3>'+esc(x.name)+'</h3><p>'+(kind==='weapon'?'سلاح قتالي':kind==='character'?'شخصية قتالية':'رقصة')+'</p><div class="price">'+(yes?'مملوك ✓':price)+'</div><button data-kind="'+esc(kind)+'" data-id="'+esc(x.id)+'" '+(selected?'disabled':'')+'>'+action+'</button></article>';
@@ -52,6 +52,10 @@ function choose(kind,id){
   try{
    if(kind==='weapon'&&typeof settings!=='undefined'){settings.classId=id;persist();if(typeof renderClasses==='function')renderClasses();if(typeof updateMenu==='function')updateMenu();if(typeof setShowroomClass==='function')setShowroomClass(id);}
    if(kind==='character'&&typeof selectCharacter==='function')selectCharacter(id);
+   if(kind==='dance'&&typeof settings!=='undefined'){settings.danceId=id;persist();if(typeof syncMenuDanceDock==='function')syncMenuDanceDock();}
+   if(kind==='outfit'&&typeof settings!=='undefined'){settings.outfitId=id;persist();if(typeof syncAvatarUI==='function')syncAvatarUI();}
+   if(kind==='armor'&&typeof settings!=='undefined'){settings.armorSkinId=id;persist();}
+   if(kind==='wskin'&&typeof settings!=='undefined'){settings.weaponSkinId=id;persist();}
    render(kind);toast('تم تجهيز العنصر.');
   }catch(e){toast('تعذر تجهيز العنصر.');}
   return;
@@ -80,6 +84,7 @@ function filterLocked(){
 }
 function install(){
  styles();modal();filterLocked();
+ if(!document.__saEconomyVaultGuard){document.__saEconomyVaultGuard=true;document.addEventListener('click',function(ev){var b=ev.target&&ev.target.closest?ev.target.closest('.vault-item[data-kind][data-id]'):null;if(!b)return;var k=b.dataset.kind,id=b.dataset.id;if(['weapon','character','dance','outfit','armor','wskin'].includes(k)&&!owned(k,id)){ev.preventDefault();ev.stopImmediatePropagation();open();toast('هذا العنصر مقفل. يمكنك شراؤه من المتجر.');}},true);}
  var old=el('storeBtn');
  if(old){old.addEventListener('click',function(e){e.preventDefault();e.stopImmediatePropagation();open();},true);}
  else{
@@ -95,13 +100,12 @@ function init(){
   return api('/api/economy/catalog').then(function(c){catalog=c.items||[];});
  }).then(function(){
   if(typeof settings!=='undefined'){
-   if(!owned('weapon',settings.classId))settings.classId='vanguard';
-   if(!owned('character',settings.characterId))settings.characterId='kaen';
+   applyLoadout();
    try{persist();filterLocked();if(typeof renderClasses==='function')renderClasses();if(typeof renderCharacters==='function')renderCharacters();if(typeof syncCharButton==='function')syncCharButton();if(typeof updateMenu==='function')updateMenu();}catch(e){}
   }
   install();
  }).catch(function(e){console.warn('[SA economy]',e);install();toast('قاعدة بيانات المتجر غير متصلة بعد.');});
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
-window.SAEconomy={open:open,getState:function(){return state;}};
+window.SAEconomy={open:open,getState:function(){return state;},isOwned:owned};
 })();
