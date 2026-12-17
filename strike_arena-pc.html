@@ -9807,6 +9807,9 @@ function damageBot(game, bot, dmg, attacker, opts = {}) {
     // Remote combatants are server-authoritative; never predict their health or death locally.
     return false;
   }
+  const appliedDamage = Math.min(Math.max(0, Number(bot.hp) || 0), Math.max(0, Number(dmg) || 0));
+  if (attacker) attacker.damageDealt = (Number(attacker.damageDealt) || 0) + appliedDamage;
+  bot.damageTaken = (Number(bot.damageTaken) || 0) + appliedDamage;
   bot.hp -= dmg;
   if (opts.point) bloodBurst(game, opts.point, 0.35);
   bot.flashT = 0.11;
@@ -11049,41 +11052,56 @@ function getSortedPlayers(game) {
   return list.sort((a, b) => (b.kills - a.kills) || (a.deaths - b.deaths) || a.name.localeCompare(b.name));
 }
 
-function finishMatch(game) {
+function finishMatch(game, serverResult = null) {
   if (game.phase === 'ended' || game.ended) return;
   game.ended = true;
   game.phase = 'ended';
+  onlineAdsStop();
+  onlineCombatHudStop();
   resetInput();
   if (document.pointerLockElement) {
     try { document.exitPointerLock(); } catch (e) {}
   }
-  const rows = getSortedPlayers(game).map((p, i) => ({
-    rank: i + 1,
-    name: p.name,
-    kills: p.kills,
-    deaths: p.deaths,
-    alive: p.isPlayer ? p.alive : p.alive,
-    isPlayer: !!p.isPlayer,
-    isBot: !p.isPlayer,
-    kd: (p.kills / Math.max(1, p.deaths)).toFixed(2)
-  }));
-  const winner = rows[0];
+  const serverRows = serverResult && Array.isArray(serverResult.players)
+    ? serverResult.players
+    : (Array.isArray(Online.matchPlayers) && Online.matchPlayers.length ? Online.matchPlayers : null);
+  const sourceRows = serverRows
+    ? serverRows.filter((p) => p && p.id).map((p) => ({
+        id: p.id, team: p.team, name: String(p.name || 'PLAYER'),
+        kills: Math.max(0, Number(p.kills) || 0), deaths: Math.max(0, Number(p.deaths) || 0),
+        damageDealt: Math.max(0, Math.round(Number(p.damageDealt) || 0)),
+        damageTaken: Math.max(0, Math.round(Number(p.damageTaken) || 0)),
+        alive: !!p.alive, isPlayer: String(p.id) === String(Online.myId), isBot: !!p.isBot
+      }))
+    : getSortedPlayers(game).map((p) => ({
+        id: p.id, team: p.team, name: String(p.name || 'PLAYER'),
+        kills: Math.max(0, Number(p.kills) || 0), deaths: Math.max(0, Number(p.deaths) || 0),
+        damageDealt: Math.max(0, Math.round(Number(p.damageDealt) || 0)),
+        damageTaken: Math.max(0, Math.round(Number(p.damageTaken) || 0)),
+        alive: !!p.alive, isPlayer: !!p.isPlayer, isBot: !!p.isBot
+      }));
+  const rows = sourceRows
+    .sort((a, b) => b.kills - a.kills || b.damageDealt - a.damageDealt || a.deaths - b.deaths || a.name.localeCompare(b.name))
+    .map((p, i) => Object.assign({}, p, { rank: i + 1, kd: (p.kills / Math.max(1, p.deaths)).toFixed(2) }));
+  const winner = rows[0] || { name: settings.name, isPlayer: true };
   const p = game.player;
+  const onlineMe = rows.find((r) => r.isPlayer);
+  if (onlineMe) { p.kills = onlineMe.kills; p.deaths = onlineMe.deaths; p.damageDealt = onlineMe.damageDealt; }
   const stats = {
-    kills: p.kills,
-    deaths: p.deaths,
-    kd: (p.kills / Math.max(1, p.deaths)).toFixed(2),
+    kills: Math.max(0, Number(p.kills) || 0),
+    deaths: Math.max(0, Number(p.deaths) || 0),
+    damageDealt: Math.max(0, Math.round(Number(onlineMe ? onlineMe.damageDealt : p.damageDealt) || 0)),
+    kd: (Math.max(0, Number(p.kills) || 0) / Math.max(1, Number(p.deaths) || 0)).toFixed(2),
     accuracy: Math.round((game.shotsHit / Math.max(1, game.shotsFired)) * 100),
-    bestStreak: p.bestStreak,
-    headshots: game.headshots
+    bestStreak: p.bestStreak, headshots: game.headshots
   };
   meta.matches += 1;
-  meta.totalKills += p.kills;
-  meta.totalDeaths = (meta.totalDeaths || 0) + p.deaths;
-  meta.best = Math.max(meta.best, p.kills);
+  meta.totalKills += stats.kills;
+  meta.totalDeaths = (meta.totalDeaths || 0) + stats.deaths;
+  meta.best = Math.max(meta.best, stats.kills);
   {
     const placementNow = rows.findIndex((r) => r.isPlayer) + 1;
-    awardXp(game, 40 + (placementNow === 1 ? 120 : (placementNow <= 3 ? 60 : 20)) + p.kills * 5 + (game.headshots || 0) * 10, true);
+    awardXp(game, 40 + (placementNow === 1 ? 120 : (placementNow <= 3 ? 60 : 20)) + stats.kills * 5 + (game.headshots || 0) * 10, true);
     stats.xpEarned = game.xpEarned || 0;
     stats.level = xpLevel(meta.xp).level;
     game._won = (placementNow === 1);
@@ -11093,19 +11111,191 @@ function finishMatch(game) {
   meta.characterPlays[settings.characterId] = (meta.characterPlays[settings.characterId] || 0) + 1;
   persist();
   AudioSys.stopWind();
-  if (rows[0].isPlayer) AudioSys.win(); else AudioSys.lose();
-  const teamWin = (game.mode === 'team' && game.teamScore) ? (game.teamScore[0] > game.teamScore[1] ? 0 : (game.teamScore[1] > game.teamScore[0] ? 1 : -1)) : -1;
-  const teamWinName = teamWin === 0 ? (game.player.name + ' وفريقه') : (teamWin === 1 ? ((rows.find((r) => !r.isPlayer) || {}).name || winner.name) : null);
+  const scores = serverResult && Array.isArray(serverResult.teamScore) ? serverResult.teamScore : game.teamScore;
+  const playerTeam = Number(p.team) === 1 ? 1 : 0;
+  const winningTeam = game.mode === 'team' && Array.isArray(scores)
+    ? (Number(scores[0]) === Number(scores[1]) ? -1 : (Number(scores[0]) > Number(scores[1]) ? 0 : 1))
+    : -1;
+  const teamWin = winningTeam < 0 ? -1 : (winningTeam === playerTeam ? 0 : 1);
+  const enemyTop = rows.find((r) => r.team !== undefined && Number(r.team) !== playerTeam);
+  const teamWinName = teamWin === 0 ? (game.player.name + ' وفريقه') : (teamWin === 1 ? ((enemyTop || winner).name || winner.name) : null);
   const kothPlayerWin = !!(game.mode === 'koth' && game.kothScore && game.kothScore.you >= 100);
   const kothBotWinName = (game.mode === 'koth' && game.kothWinnerRef) ? game.kothWinnerRef.name : null;
+  const isWin = teamWin === 0 ? true : (teamWin === 1 ? false : (kothPlayerWin ? true : (kothBotWinName ? false : !!winner.isPlayer)));
+  if (isWin) AudioSys.win(); else AudioSys.lose();
   uiEndMatch({
-    rows,
+    rows: rows,
     winnerName: teamWinName || kothBotWinName || winner.name,
-    isWin: teamWin === 0 ? true : (teamWin === 1 ? false : (kothPlayerWin ? true : (kothBotWinName ? false : rows[0].isPlayer))),
+    isWin: isWin,
     placement: rows.findIndex((r) => r.isPlayer) + 1,
-    stats,
-    timeLeft: game.timeLeft
+    stats: stats,
+    timeLeft: game.timeLeft,
+    teamScore: scores || null
   });
+}
+
+const ONLINE_AD_STATE = { ads: [], index: 0, rotateTimer: null, hideTimer: null, root: null, requestId: 0 };
+
+function onlineSafeHttpUrl(value) {
+  try {
+    const url = new URL(String(value || ''));
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : '';
+  } catch (e) { return ''; }
+}
+
+function onlineCombatHudShow() {
+  let root = document.getElementById('sa-online-combat-hud');
+  if (!root) {
+    const style = document.createElement('style');
+    style.id = 'sa-online-combat-style';
+    style.textContent = '#sa-online-combat-hud{position:fixed;z-index:45;top:calc(env(safe-area-inset-top,0px) + 66px);right:12px;display:flex;gap:12px;align-items:center;padding:8px 12px;background:rgba(5,10,18,.78);border:1px solid rgba(255,176,46,.35);border-radius:8px;color:#fff;font:700 11px/1.3 system-ui,sans-serif;direction:rtl;pointer-events:none;backdrop-filter:blur(8px)}#sa-online-combat-hud .sa-stat{display:flex;gap:5px;align-items:baseline;white-space:nowrap}#sa-online-combat-hud b{font:800 16px/1 ui-monospace,monospace;color:#ffb02e}#sa-online-combat-hud small{font:600 9px system-ui,sans-serif;color:#a9b6c8}@media(max-width:600px){#sa-online-combat-hud{top:calc(env(safe-area-inset-top,0px) + 54px);right:7px;padding:6px 8px;gap:8px;font-size:10px}#sa-online-combat-hud b{font-size:14px}#sa-online-combat-hud small{font-size:8px}}';
+    document.head.appendChild(style);
+    root = document.createElement('div');
+    root.id = 'sa-online-combat-hud';
+    root.setAttribute('aria-label', 'إحصاءات المباراة');
+    root.innerHTML = '<span class="sa-stat"><b data-kills>0</b><small>قتلات</small></span><span class="sa-stat"><b data-damage>0</b><small>ضرر</small></span><span class="sa-stat"><b data-deaths>0</b><small>وفيات</small></span>';
+    document.body.appendChild(root);
+  }
+  root.hidden = false;
+  onlineCombatHudUpdate();
+}
+function onlineCombatHudUpdate() {
+  const root = document.getElementById('sa-online-combat-hud');
+  if (!root || !Array.isArray(Online.matchPlayers)) return;
+  const me = Online.matchPlayers.find((p) => p && String(p.id) === String(Online.myId));
+  if (!me) return;
+  const kills = root.querySelector('[data-kills]');
+  const damage = root.querySelector('[data-damage]');
+  const deaths = root.querySelector('[data-deaths]');
+  if (kills) kills.textContent = String(Math.max(0, Number(me.kills) || 0));
+  if (damage) damage.textContent = String(Math.max(0, Math.round(Number(me.damageDealt) || 0)));
+  if (deaths) deaths.textContent = String(Math.max(0, Number(me.deaths) || 0));
+}
+function onlineCombatHudStop() {
+  const root = document.getElementById('sa-online-combat-hud');
+  if (root) root.remove();
+}
+function onlineAdsStop() {
+  const state = ONLINE_AD_STATE;
+  state.requestId++;
+  if (state.rotateTimer) clearInterval(state.rotateTimer);
+  if (state.hideTimer) clearTimeout(state.hideTimer);
+  state.rotateTimer = null;
+  state.hideTimer = null;
+  state.ads = [];
+  state.index = 0;
+  if (state.root) state.root.remove();
+  state.root = null;
+}
+function onlineAdsShowNext() {
+  const state = ONLINE_AD_STATE;
+  if (!state.ads.length) return;
+  if (state.hideTimer) clearTimeout(state.hideTimer);
+  const ad = state.ads[state.index % state.ads.length];
+  state.index = (state.index + 1) % state.ads.length;
+  let root = state.root;
+  if (!root) {
+    root = document.createElement('aside');
+    root.id = 'sa-online-ad';
+    root.setAttribute('aria-label', 'إعلان');
+    const style = document.createElement('style');
+    style.id = 'sa-online-ad-style';
+    style.textContent = '#sa-online-ad{position:fixed;z-index:44;right:14px;bottom:14px;width:min(270px,calc(100vw - 28px));opacity:1;transform:translateY(0);transition:opacity .25s ease,transform .25s ease;pointer-events:none;direction:rtl;font-family:system-ui,sans-serif}#sa-online-ad.sa-ad-hidden{opacity:0;transform:translateY(12px);visibility:hidden}#sa-online-ad .sa-ad-card{position:relative;overflow:hidden;border:1px solid rgba(255,176,46,.55);border-radius:10px;background:rgba(5,10,18,.94);box-shadow:0 10px 36px rgba(0,0,0,.45);color:#fff;pointer-events:auto}#sa-online-ad .sa-ad-media{display:block;width:100%;height:118px;object-fit:cover;background:#101722}#sa-online-ad .sa-ad-content{padding:9px 11px}#sa-online-ad .sa-ad-tag{font-size:8px;letter-spacing:1.2px;color:#ffb02e;font-weight:800}#sa-online-ad .sa-ad-title{margin:4px 0 3px;font-size:13px;font-weight:800}#sa-online-ad .sa-ad-body{margin:0;font-size:10px;line-height:1.5;color:#c4cfdd}#sa-online-ad .sa-ad-action{display:inline-block;margin-top:7px;padding:5px 10px;border-radius:5px;background:#ffb02e;color:#151515;font-size:10px;font-weight:800;text-decoration:none}#sa-online-ad .sa-ad-close{position:absolute;top:6px;left:6px;width:25px;height:25px;border:0;border-radius:50%;background:rgba(0,0,0,.7);color:#fff;font-size:18px;line-height:1;cursor:pointer}@media(max-width:600px){#sa-online-ad{right:7px;bottom:calc(env(safe-area-inset-bottom,0px) + 105px);width:min(190px,50vw)}#sa-online-ad .sa-ad-media{height:82px}#sa-online-ad .sa-ad-content{padding:7px 8px}#sa-online-ad .sa-ad-title{font-size:11px}#sa-online-ad .sa-ad-body{font-size:9px}}';
+    document.head.appendChild(style);
+    document.body.appendChild(root);
+    state.root = root;
+  } else {
+    root.innerHTML = '';
+  }
+  const card = document.createElement('div');
+  card.className = 'sa-ad-card';
+  const mediaUrl = onlineSafeHttpUrl(ad.mediaUrl);
+  if (mediaUrl) {
+    if (ad.mediaType === 'video') {
+      const video = document.createElement('video');
+      video.className = 'sa-ad-media';
+      video.src = mediaUrl;
+      video.muted = true;
+      video.autoplay = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.preload = 'metadata';
+      card.appendChild(video);
+      const play = video.play();
+      if (play && typeof play.catch === 'function') play.catch(() => {});
+    } else {
+      const img = document.createElement('img');
+      img.className = 'sa-ad-media';
+      img.src = mediaUrl;
+      img.alt = String(ad.title || 'إعلان');
+      img.loading = 'lazy';
+      card.appendChild(img);
+    }
+  }
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'sa-ad-close';
+  close.textContent = '×';
+  close.setAttribute('aria-label', 'إغلاق الإعلان');
+  close.addEventListener('click', () => {
+    if (state.root) state.root.classList.add('sa-ad-hidden');
+    if (state.hideTimer) clearTimeout(state.hideTimer);
+    state.hideTimer = null;
+  });
+  card.appendChild(close);
+  const content = document.createElement('div');
+  content.className = 'sa-ad-content';
+  const tag = document.createElement('div');
+  tag.className = 'sa-ad-tag';
+  tag.textContent = 'إعلان · STRIKE ARENA';
+  const title = document.createElement('div');
+  title.className = 'sa-ad-title';
+  title.textContent = String(ad.title || '');
+  content.appendChild(tag);
+  content.appendChild(title);
+  if (ad.body) {
+    const body = document.createElement('p');
+    body.className = 'sa-ad-body';
+    body.textContent = String(ad.body);
+    content.appendChild(body);
+  }
+  const link = onlineSafeHttpUrl(ad.linkUrl);
+  if (link) {
+    const action = document.createElement('a');
+    action.className = 'sa-ad-action';
+    action.href = link;
+    action.target = '_blank';
+    action.rel = 'noopener noreferrer';
+    action.textContent = String(ad.buttonText || 'اعرف المزيد');
+    content.appendChild(action);
+  }
+  card.appendChild(content);
+  root.appendChild(card);
+  root.classList.remove('sa-ad-hidden');
+  state.hideTimer = setTimeout(() => {
+    if (state.root) state.root.classList.add('sa-ad-hidden');
+  }, 14000);
+}
+async function onlineAdsStart() {
+  onlineAdsStop();
+  if (!Online.active || Online.transportMode === 'local') return;
+  const state = ONLINE_AD_STATE;
+  const requestId = state.requestId;
+  try {
+    const sourceUrl = Online.transportMode === 'render' ? (Online.transportUrl || DEFAULT_RENDER_WS_URL) : DEFAULT_RENDER_WS_URL;
+    const parsed = new URL(sourceUrl);
+    parsed.protocol = parsed.protocol === 'wss:' ? 'https:' : 'http:';
+    const response = await fetch(parsed.origin + '/api/ads/public?placement=online', { cache: 'no-store' });
+    if (!response.ok) return;
+    const data = await response.json();
+    if (requestId !== state.requestId || !Array.isArray(data.ads)) return;
+    state.ads = data.ads.filter((ad) => ad && String(ad.title || '').trim() && (onlineSafeHttpUrl(ad.mediaUrl) || onlineSafeHttpUrl(ad.linkUrl)));
+    if (!state.ads.length) return;
+    onlineAdsShowNext();
+    state.rotateTimer = setInterval(() => onlineAdsShowNext(), 55000);
+  } catch (e) {
+    // Ads are optional; a request failure must never interrupt gameplay.
+  }
 }
 
 function updateKoth(game, dt) {
@@ -11211,6 +11401,7 @@ const Online = {
   myId: null,
   peers: new Map(),
   puppets: new Map(),
+  matchPlayers: [],
   lobby: null,
   topic: '',
   helloTimer: null,
@@ -11600,6 +11791,7 @@ function updateOnlineGuide() {
 }
 
 function onlineInit() {
+  Online.matchPlayers = [];
   Online.active = false;
   Online.quickMatch = false;
   Online.role = null;
@@ -11766,6 +11958,7 @@ class RenderWsTransport {
             if (p && p.id) assignments[p.id] = p.team;
           }
           const teamSize = Online.quickMatch ? 5 : Math.max(1, Math.min(5, Number(msg.teamSize || (($('onlineTeamSize') || {}).value) || 5)));
+          Online.matchPlayers = plist.slice();
           startOnlineMatch({
             t: 'start',
             mapId: msg.mapId || 'arena',
@@ -11774,11 +11967,17 @@ class RenderWsTransport {
             assignments,
             hostId: Online.lobby ? Online.lobby.hostId : Online.myId
           });
+          onlineCombatHudShow();
+          onlineAdsStart();
           return;
         }
         if (msg.t === 'world_state') {
           const now = Date.now();
           const plist = Array.isArray(msg.players) ? msg.players : [];
+          Online.matchPlayers = plist.filter((p) => p && p.id).map((p) => ({ id: p.id, name: p.name || 'PLAYER', team: p.team, isBot: !!p.isBot, kills: Number(p.kills) || 0, deaths: Number(p.deaths) || 0, damageDealt: Number(p.damageDealt) || 0, damageTaken: Number(p.damageTaken) || 0, alive: !!p.alive }));
+          onlineCombatHudUpdate();
+          const liveScoreboard = $('scoreboard');
+          if (liveScoreboard && !liveScoreboard.classList.contains('hidden') && App.game && App.game.phase !== 'ended') fillScoreboard();
           for (const p of plist) {
             if (!p || !p.id || p.id === Online.myId) continue;
             const stMsg = {
@@ -11821,7 +12020,10 @@ class RenderWsTransport {
         }
         if (msg.t === 'match_end') {
           onlineStatus('انتهت المباراة — النتيجة ' + ((msg.teamScore || []).join(' : ')));
-          if (App.game && App.game.phase !== 'ended') finishMatch(App.game);
+          Online.matchPlayers = Array.isArray(msg.players) ? msg.players.slice() : Online.matchPlayers;
+          onlineAdsStop();
+          onlineCombatHudStop();
+          if (App.game && App.game.phase !== 'ended') finishMatch(App.game, msg);
           return;
         }
         if (msg.t === 'player_hit' && msg.targetId === Online.myId) {
@@ -12391,6 +12593,9 @@ function onlineShowInGameUI(show, remotePlayer) {
 }
 
 function onlineLeave() {
+  onlineAdsStop();
+  onlineCombatHudStop();
+  Online.matchPlayers = [];
   try { if (Online.signaling && Online.topic) Online.signaling.publish(Online.topic + '/presence', JSON.stringify({ t: 'bye', id: Online.myId })); } catch (e) {}
   if (Online.helloTimer) { clearInterval(Online.helloTimer); Online.helloTimer = null; }
   if (Online.lobbyTimer) { clearInterval(Online.lobbyTimer); Online.lobbyTimer = null; }
