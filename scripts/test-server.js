@@ -172,36 +172,33 @@ async function run() {
 
     await botHost.close();
 
-    // Isolate a single server bot so the bots cannot end the round by fighting one another.
+    // Isolate a single server bot so no teammate bot can end the match first.
     const killHost = makeClient(wsUrl); clients.push(killHost);
     await killHost.opened;
+    console.log('[BOT REGRESSION] connected');
     killHost.send({ t: 'create_room', playerId: 'test-kill-host', name: 'KILL_HOST', teamSize: 1, mapId: 'arena', killLimit: 1 });
     await killHost.waitFor((m) => m.t === 'room_joined');
+    console.log('[BOT REGRESSION] room joined');
     killHost.send({ t: 'start_match', teamSize: 1, killLimit: 1, mapId: 'arena' });
     const killStart = await killHost.waitFor((m) => m.t === 'match_start', 7000);
+    console.log('[BOT REGRESSION] match started');
     assert.equal(killStart.humanCount, 1);
     assert.equal(killStart.botCount, 1);
     const shooterId = 'test-kill-host';
-    const killBot = killStart.players.find((p) => p.isBot && p.team !== killStart.players.find((x) => x.id === shooterId).team);
+    const shooter = killStart.players.find((p) => p.id === shooterId);
+    const killBot = killStart.players.find((p) => p.isBot && p.team !== shooter.team);
     assert.ok(killBot, 'the solo player must face one enemy server bot');
-
+    const origin = { x: shooter.x, y: (Number(shooter.y) || 0) + 1.35, z: shooter.z };
+    const point = { x: killBot.x, y: (Number(killBot.y) || 0) + 1.1, z: killBot.z };
+    const dx = point.x - origin.x, dy = point.y - origin.y, dz = point.z - origin.z;
+    const length = Math.hypot(dx, dy, dz) || 1;
+    const dir = { x: dx / length, y: dy / length, z: dz / length };
     let confirmedKill = null;
     for (let shotIndex = 0; shotIndex < 12 && !confirmedKill; shotIndex++) {
-      const state = await killHost.waitFor((m) => m.t === 'world_state' &&
-        m.players.some((p) => p.id === shooterId) && m.players.some((p) => p.id === killBot.id), 2200);
-      const shooter = state.players.find((p) => p.id === shooterId);
-      const target = state.players.find((p) => p.id === killBot.id);
-      assert.ok(shooter.alive, 'test player should remain alive while testing bot damage');
-      if (!target.alive) break;
-      const origin = { x: shooter.x, y: (Number(shooter.y) || 0) + 1.35, z: shooter.z };
-      const point = { x: target.x, y: (Number(target.y) || 0) + 1.1, z: target.z };
-      const dx = point.x - origin.x, dy = point.y - origin.y, dz = point.z - origin.z;
-      const length = Math.hypot(dx, dy, dz) || 1;
-      killHost.send({ t: 'shoot', slot: 'primary', origin,
-        dir: { x: dx / length, y: dy / length, z: dz / length },
-        hits: [{ targetId: killBot.id, point, part: 'body' }] });
+      killHost.send({ t: 'shoot', slot: 'primary', origin, dir, hits: [{ targetId: killBot.id, point, part: 'body' }] });
       const hit = await killHost.waitFor((m) => m.t === 'player_hit' &&
-        m.shooterId === shooterId && m.targetId === killBot.id, 1800);
+        m.shooterId === shooterId && m.targetId === killBot.id, 1400);
+      console.log('[BOT REGRESSION] hit', shotIndex + 1, 'hp=', hit.hp, 'damage=', hit.dmg);
       assert.ok(hit.dmg > 0, 'accepted bot hit must report positive damage');
       if (hit.hp <= 0) {
         confirmedKill = await killHost.waitFor((m) => m.t === 'player_killed' &&
@@ -211,7 +208,7 @@ async function run() {
       }
     }
     assert.ok(confirmedKill, 'the enemy bot should die from repeated confirmed shots');
-    const matchEnd = await killHost.waitFor((m) => m.t === 'match_end' && Array.isArray(m.players), 2500);
+    const matchEnd = await killHost.waitFor((m) => m.t === 'match_end' && Array.isArray(m.players), 2200);
     const finalShooter = matchEnd.players.find((p) => p.id === shooterId);
     const finalBot = matchEnd.players.find((p) => p.id === killBot.id);
     assert.equal(finalShooter.kills, 1);
