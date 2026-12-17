@@ -520,7 +520,7 @@ wss.on('connection', (ws) => {
     if (msg.t === 'update_room_settings' && currentRoom.hostId === me.id) {
       if (currentRoom.phase !== 'lobby') return;
       if (typeof msg.mapId === 'string' && /^[a-z0-9_-]{1,32}$/i.test(msg.mapId)) currentRoom.mapId = msg.mapId;
-      if (Number.isFinite(Number(msg.killLimit))) currentRoom.killLimit = Math.max(5, Math.min(100, Math.floor(Number(msg.killLimit))));
+      if (Number.isFinite(Number(msg.killLimit))) currentRoom.killLimit = Math.max(1, Math.min(100, Math.floor(Number(msg.killLimit))));
       if (Number.isFinite(Number(msg.teamSize))) currentRoom.teamSize = Math.max(1, Math.min(5, Math.floor(Number(msg.teamSize))));
       broadcast(currentRoom, buildLobbyState(currentRoom));
       return;
@@ -528,7 +528,7 @@ wss.on('connection', (ws) => {
 
     if (msg.t === 'start_match' && currentRoom.hostId === me.id) {
       if (typeof msg.mapId === 'string' && /^[a-z0-9_-]{1,32}$/i.test(msg.mapId)) currentRoom.mapId = msg.mapId;
-      if (Number.isFinite(Number(msg.killLimit))) currentRoom.killLimit = Math.max(5, Math.min(100, Math.floor(Number(msg.killLimit))));
+      if (Number.isFinite(Number(msg.killLimit))) currentRoom.killLimit = Math.max(1, Math.min(100, Math.floor(Number(msg.killLimit))));
       if (Number.isFinite(Number(msg.teamSize))) currentRoom.teamSize = Math.max(1, Math.min(5, Math.floor(Number(msg.teamSize))));
       const roomToStart = currentRoom;
       if (roomToStart.phase !== 'lobby' || roomToStart.startCountdownTimer) return;
