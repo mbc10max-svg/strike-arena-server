@@ -95,6 +95,12 @@ async function run() {
     assert.equal(health.service, 'STRIKE ARENA');
     console.log('[OK] health endpoint and 10-player server cap');
 
+    const adsResponse = await fetch(base + '/api/ads/public?placement=online');
+    assert.equal(adsResponse.status, 200);
+    const adsPayload = await adsResponse.json();
+    assert.ok(Array.isArray(adsPayload.ads), 'online ad endpoint must return an ads array');
+    console.log('[OK] public online advertising endpoint');
+
     // Quick-match queue accepts players and places them in the same 5v5 room.
     const quickA = makeClient(wsUrl); clients.push(quickA);
     await quickA.opened;
@@ -168,6 +174,16 @@ async function run() {
     assert.equal(botStart.humanCount, 1);
     assert.equal(botStart.botCount, 3);
     assert.equal(botStart.players.length, 4);
+    const botTestHuman = botStart.players.find((p) => p.id === 'test-bot-host');
+    const enemyBotStarts = botStart.players.filter((p) => p.isBot && p.team !== botTestHuman.team);
+    assert.ok(enemyBotStarts.length > 0, 'a solo player must have moving enemy bots');
+    const botMovement = await botHost.waitFor((m) => m.t === 'world_state' &&
+      enemyBotStarts.some((initial) => {
+        const current = m.players.find((p) => p.id === initial.id);
+        return current && Math.hypot(current.x - initial.x, current.z - initial.z) > 0.12;
+      }), 4000);
+    assert.ok(botMovement.players.some((p) => p.isBot && p.team !== botTestHuman.team));
+    console.log('[OK] server-controlled enemy bots move during matches');
     console.log('[OK] server fills empty private-room slots with balanced bots');
 
     await botHost.close();
