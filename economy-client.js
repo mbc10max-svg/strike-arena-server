@@ -6,6 +6,7 @@ function el(id){return document.getElementById(id);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function api(path,method,body){return fetch(path,{method:method||'GET',headers:Object.assign({'Content-Type':'application/json'},token?{Authorization:'Bearer '+token}:{}),body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return {};}).then(function(d){if(!r.ok)throw new Error(d.error||'تعذر الاتصال بالخادم');return d;});});}
 function owned(kind,id){return !!(state&&state.inventory.indexOf(kind+':'+id)>=0);}
+function applyLoadout(){if(typeof settings==='undefined'||!state)return;if(!owned('weapon',settings.classId))settings.classId='vanguard';if(!owned('character',settings.characterId))settings.characterId='kaen';if(!owned('dance',settings.danceId))settings.danceId='moonwalk';if(!owned('outfit',settings.outfitId))settings.outfitId='shadow';if(!owned('armor',settings.armorSkinId))settings.armorSkinId='light';if(!owned('wskin',settings.weaponSkinId))settings.weaponSkinId='obsidian';}
 function toast(msg){var e=el('sa-economy-toast');if(!e){e=document.createElement('div');e.id='sa-economy-toast';document.body.appendChild(e);}e.textContent=msg;e.classList.add('show');setTimeout(function(){e.classList.remove('show');},2300);}
 function styles(){
  if(el('sa-economy-style'))return;
