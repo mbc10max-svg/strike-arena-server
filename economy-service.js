@@ -10,32 +10,27 @@ const pool = process.env.DATABASE_URL ? new Pool({
 let schemaReady = null;
 
 const CATALOG = {
-  weapon: {
-    vanguard:{name:'Vanguard',price:0,currency:'gold'}, phantom:{name:'Phantom',price:1200,currency:'gold'},
-    viper:{name:'Viper',price:900,currency:'gold'}, breacher:{name:'Breacher',price:1000,currency:'gold'},
-    specter:{name:'Specter',price:1400,currency:'gold'}, titan:{name:'Titan',price:1600,currency:'gold'},
-    ronin:{name:'Ronin',price:1100,currency:'gold'}, blazer:{name:'Blazer',price:1300,currency:'gold'},
-    havoc:{name:'Havoc',price:1500,currency:'gold'}, deadeye:{name:'Deadeye',price:1800,currency:'diamond'},
-    warden:{name:'Warden',price:1400,currency:'gold'}, maul:{name:'Maul',price:1600,currency:'gold'},
-    lance:{name:'Lance',price:1700,currency:'gold'}, crossbow:{name:'Crossbow',price:1200,currency:'gold'},
-    pyro:{name:'Pyro',price:1500,currency:'gold'}, rocket:{name:'Rocket',price:1900,currency:'gold'},
-    lever:{name:'Lever',price:1300,currency:'gold'}, minigun:{name:'Minigun',price:2200,currency:'diamond'},
-    arcweaver:{name:'Arcweaver',price:2000,currency:'diamond'}, snare:{name:'Snare',price:1400,currency:'gold'},
-    hammer:{name:'Hammer',price:1700,currency:'gold'}
-  },
-  character: {
-    kaen:{name:'Kaen',price:0,currency:'gold'}, sable:{name:'Sable',price:1800,currency:'gold'},
-    bruno:{name:'Bruno',price:1800,currency:'gold'}, vostok:{name:'Vostok',price:2000,currency:'gold'},
-    raad:{name:'Raad',price:2000,currency:'gold'}, mira:{name:'Mira',price:2200,currency:'gold'},
-    nasser:{name:'Nasser',price:2200,currency:'gold'}, layla:{name:'Layla',price:2600,currency:'gold'},
-    karim:{name:'Karim',price:3000,currency:'diamond'}
-  },
-  dance: {
-    dance_1:{name:'الرقصة الأولى',price:0,currency:'gold'},
-    dance_2:{name:'الرقصة الثانية',price:0,currency:'gold'}
-  }
+ weapon: {
+  vanguard:{name:'Vanguard',price:0,currency:'gold'},phantom:{name:'Phantom',price:1200,currency:'gold'},viper:{name:'Viper',price:900,currency:'gold'},breacher:{name:'Breacher',price:1000,currency:'gold'},specter:{name:'Specter',price:1400,currency:'gold'},titan:{name:'Titan',price:1600,currency:'gold'},ronin:{name:'Ronin',price:1100,currency:'gold'},blazer:{name:'Blazer',price:1300,currency:'gold'},havoc:{name:'Havoc',price:1500,currency:'gold'},deadeye:{name:'Deadeye',price:18,currency:'diamond'},warden:{name:'Warden',price:1400,currency:'gold'},maul:{name:'Maul',price:1600,currency:'gold'},lance:{name:'Lance',price:1700,currency:'gold'},crossbow:{name:'Crossbow',price:1200,currency:'gold'},pyro:{name:'Pyro',price:1500,currency:'gold'},rocket:{name:'Rocket',price:19,currency:'diamond'},lever:{name:'Lever',price:1300,currency:'gold'},minigun:{name:'Minigun',price:22,currency:'diamond'},arcweaver:{name:'Arcweaver',price:20,currency:'diamond'},snare:{name:'Snare',price:1400,currency:'gold'},hammer:{name:'Hammer',price:1700,currency:'gold'}
+ },
+ character: {
+  kaen:{name:'Kaen',price:0,currency:'gold'},sable:{name:'Sable',price:1800,currency:'gold'},bruno:{name:'Bruno',price:1800,currency:'gold'},vostok:{name:'Vostok',price:2000,currency:'gold'},raad:{name:'Raad',price:2000,currency:'gold'},mira:{name:'Mira',price:2200,currency:'gold'},nasser:{name:'Nasser',price:2200,currency:'gold'},layla:{name:'Layla',price:2600,currency:'gold'},karim:{name:'Karim',price:30,currency:'diamond'}
+ },
+ dance: {
+  moonwalk:{name:'الانزلاق القمري',price:0,currency:'gold'},chill:{name:'إيقاع OVO الهادئ',price:0,currency:'gold'},
+  cyber:{name:'روبوت سايبر بوب',price:15,currency:'diamond'},dab:{name:'نبض الجزيرة وDab',price:1400,currency:'gold'},dragon:{name:'هزة الدريل والتنين',price:900,currency:'gold'},tornado:{name:'إعصار البوب الخاطف',price:18,currency:'diamond'},victory:{name:'نشيد النصر الملكي',price:1400,currency:'gold'},salute:{name:'تحية القائد العسكرية',price:900,currency:'gold'},eminem:{name:'إيقاع إمينيم السريع',price:18,currency:'diamond'},weeknd:{name:'أضواء ذا ويكند',price:18,currency:'diamond'},brunomars:{name:'فانك برونو مارس',price:1400,currency:'gold'},bts:{name:'تناغم BTS الديناميكي',price:18,currency:'diamond'},shakira:{name:'إيقاع شاكيرا اللاتيني',price:1400,currency:'gold'},bieber:{name:'بوب جاستن بيبر',price:900,currency:'gold'},dualipa:{name:'ديسكو دوا ليبا',price:1400,currency:'gold'},billie:{name:'أسلوب بيلي إيليش',price:900,currency:'gold'},postmalone:{name:'نغمة بوست مالون',price:900,currency:'gold'},kendrick:{name:'فلو كيندريك لامار',price:1400,currency:'gold'},snoop:{name:'كلاسيك سنوب دوغ',price:18,currency:'diamond'},usher:{name:'انزلاق أشر السلس',price:1400,currency:'gold'},beyonce:{name:'استعراض بيونسيه',price:18,currency:'diamond'},taylor:{name:'تألق تايلور سويفت',price:900,currency:'gold'},badbunny:{name:'ريغيتون باد باني',price:1400,currency:'gold'},jbalvin:{name:'فيستا جيه بالفين',price:900,currency:'gold'},imaginedragons:{name:'طاقة إماجن دراغونز',price:1400,currency:'gold'},marshmello:{name:'حفلة مارشميلو',price:18,currency:'diamond'},alanwalker:{name:'نبض آلان ووكر',price:900,currency:'gold'},guetta:{name:'ريمكس ديفيد غيتا',price:1400,currency:'gold'}
+ },
+ outfit: {
+  shadow:{name:'بدلة الظل الليلية',price:450,currency:'gold'},desert:{name:'عاصفة الصحراء',price:450,currency:'gold'},cyber:{name:'نيون سايبر 2099',price:800,currency:'gold'},crimson:{name:'التنين القرمزي',price:1150,currency:'gold'},emerald:{name:'سم الأفعى',price:800,currency:'gold'},arctic:{name:'الصقيع القطبي',price:450,currency:'gold'},gold:{name:'بدلة الفرعون الملكية',price:15,currency:'diamond'},plasma:{name:'عاصفة البلازما',price:1150,currency:'gold'},inferno:{name:'الجحيم البركاني',price:15,currency:'diamond'},forest:{name:'شبح الغابة',price:450,currency:'gold'}
+ },
+ armor: {
+  light:{name:'درع كربون خفيف',price:0,currency:'gold'},tactical:{name:'درع فولاذ تكتيكي',price:350,currency:'gold'},heavy:{name:'درع تيتانيوم ثقيل',price:650,currency:'gold'},neon:{name:'درع طاقة نيون',price:950,currency:'gold'},royal:{name:'درع ملكي ذهبي',price:13,currency:'diamond'}
+ },
+ wskin: {
+  obsidian:{name:'أسود تكتيكي',price:0,currency:'gold'},gold:{name:'ذهب ملكي',price:13,currency:'diamond'},cyber:{name:'سايبر أزرق',price:600,currency:'gold'},crimson:{name:'قرمزي ناري',price:900,currency:'gold'},emerald:{name:'زمردي سام',price:600,currency:'gold'},arctic:{name:'بلاتينيوم جليدي',price:300,currency:'gold'}
+ }
 };
-const STARTER_ITEMS = ['weapon:vanguard','character:kaen','dance:dance_1','dance:dance_2'];
+const STARTER_ITEMS = ['weapon:vanguard','character:kaen','dance:moonwalk','dance:chill','outfit:shadow','armor:light','wskin:obsidian'];
 
 function reply(res,status,data){if(res.writableEnded)return;res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
 function bodyJson(req,maxBytes=32768){return new Promise((resolve,reject)=>{let raw='';req.on('data',chunk=>{raw+=chunk;if(raw.length>maxBytes){reject(new Error('الطلب كبير جداً'));req.destroy();}});req.on('end',()=>{try{resolve(raw?JSON.parse(raw):{});}catch{reject(new Error('بيانات غير صحيحة'));}});req.on('error',reject);});}
