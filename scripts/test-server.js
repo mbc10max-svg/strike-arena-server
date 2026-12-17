@@ -113,10 +113,10 @@ async function run() {
     const uploaded = await fetch(base + '/api/admin/upload', { method: 'POST', headers: adminHeaders, body: JSON.stringify({ mimeType: 'image/png', dataBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/mY8AAAAASUVORK5CYII=' }) });
     assert.equal(uploaded.status, 201);
     const uploadInfo = await uploaded.json();
-    assert.match(uploadInfo.mediaUrl, /^\\/uploads\\/[A-Za-z0-9_-]+\\.png$/);
+    assert.ok(uploadInfo.mediaUrl.startsWith('/uploads/') && uploadInfo.mediaUrl.endsWith('.png'));
     const mediaResponse = await fetch(base + uploadInfo.mediaUrl);
     assert.equal(mediaResponse.status, 200);
-    assert.match(mediaResponse.headers.get('content-type'), /image\\/png/);
+    assert.equal(mediaResponse.headers.get('content-type'), 'image/png');
     const beginsAt = new Date(Date.now() - 1000).toISOString();
     const finishesAt = new Date(Date.now() + 27 * 60 * 60 * 1000).toISOString();
     const savedAdResponse = await fetch(base + '/api/admin/ads', { method: 'PUT', headers: adminHeaders, body: JSON.stringify({ ads: [{ id: 'test-upload-ad', title: 'Uploaded test ad', body: '', mediaUrl: uploadInfo.mediaUrl, mediaType: 'image', placement: 'menu', linkUrl: '', buttonText: 'Open', startsAt: beginsAt, endsAt: finishesAt, durationDays: 1, durationHours: 3, enabled: true }] }) });
