@@ -736,6 +736,8 @@ kbd{
 .podium-row.first .pr-rank{color:var(--accent);font-weight:700;}
 .podium-row .pr-name{flex:1;font-weight:700;color:#e8eef6;letter-spacing:.4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
 .podium-row .pr-kills{font-family:var(--mono);font-size:12px;color:#fff;}
+.pr-crown{font-size:15px;color:#ffd166;margin-left:5px;filter:drop-shadow(0 0 5px rgba(255,209,102,.45))}
+.pr-damage{font:700 9px var(--mono);color:#8fa2ba;white-space:nowrap;margin-inline-start:auto}
 .podium-row .pr-tag{font-family:var(--mono);font-size:7px;color:#111;background:var(--accent);padding:1px 4px;}
 .end-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 0 18px;direction:ltr;}
 .end-stats .es{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06);padding:8px 4px;}
@@ -1600,6 +1602,23 @@ button:focus-visible,
   animation: none !important;
 }
 
+
+/* Online match advertising and live damage counter */
+.online-damage-chip{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:5px;padding:4px 8px;border:1px solid rgba(255,176,46,.3);background:rgba(255,176,46,.08);border-radius:6px}
+.online-damage-chip b{font-family:var(--mono);font-size:13px;color:#ffd27d}
+.online-damage-chip span{font-size:9px;color:#b7c3d2}
+.online-ad-slot{position:fixed;top:108px;right:16px;z-index:80;width:min(248px,34vw);direction:rtl;pointer-events:auto}
+.online-ad-card{overflow:hidden;border:1px solid rgba(255,176,46,.4);border-radius:12px;background:rgba(7,13,22,.94);box-shadow:0 12px 38px rgba(0,0,0,.42);backdrop-filter:blur(10px)}
+.online-ad-head{height:28px;padding:0 9px;display:flex;align-items:center;justify-content:space-between;background:rgba(255,176,46,.12);font:700 9px var(--mono);letter-spacing:1.4px;color:#ffd27d}
+.online-ad-head button{border:0;background:transparent;color:#dce6f2;font-size:18px;cursor:pointer;padding:0 4px}
+.online-ad-link{display:block;color:inherit;text-decoration:none}
+.online-ad-media{width:100%;max-height:132px;overflow:hidden;background:#050a11;display:flex;align-items:center;justify-content:center}
+.online-ad-media img,.online-ad-media video{display:block;width:100%;max-height:132px;object-fit:cover}
+.online-ad-copy{padding:9px 11px}
+.online-ad-copy b{display:block;font-size:12px;color:#fff}
+.online-ad-copy p{margin:4px 0 7px;font-size:10px;line-height:1.6;color:#a9b8ca}
+.online-ad-action{display:inline-block;font-size:10px;font-weight:800;color:#ffd27d}
+@media(max-width:700px){.online-ad-slot{top:auto;bottom:116px;right:9px;width:min(178px,45vw)}.online-ad-media,.online-ad-media img,.online-ad-media video{max-height:84px}.online-ad-copy{padding:7px 8px}.online-ad-copy p{font-size:9px}}
 </style>
 </head>
 <body>
@@ -1811,6 +1830,7 @@ button:focus-visible,
         <span class="mode-chip">FFA</span>
         <div class="match-kills"><b id="hudKills">0</b><i>/</i><span id="hudLimit">30</span></div>
         <div class="match-caption">إقصاءات</div>
+        <div class="online-damage-chip hidden" id="onlineDamageChip"><b id="hudDamage">0</b><span>ضرر</span></div>
       </div>
     </div>
 
@@ -2018,6 +2038,16 @@ button:focus-visible,
       </div>
     </div>
   </section>
+
+  <aside id="onlineAdSlot" class="online-ad-slot hidden" aria-label="إعلان ممول داخل مباراة الأونلاين">
+    <div class="online-ad-card">
+      <div class="online-ad-head"><span>SPONSORED</span><button id="onlineAdClose" type="button" aria-label="إغلاق الإعلان">×</button></div>
+      <a id="onlineAdLink" class="online-ad-link" href="#" target="_blank" rel="noopener noreferrer">
+        <div id="onlineAdMedia" class="online-ad-media"></div>
+        <div class="online-ad-copy"><b id="onlineAdTitle"></b><p id="onlineAdBody"></p><span id="onlineAdAction" class="online-ad-action"></span></div>
+      </a>
+    </div>
+  </aside>
 
   <!-- ================= LOADING ================= -->
   <div id="loading" class="loading hidden">
@@ -12158,18 +12188,23 @@ function fireWeapon(game) {
       let dmg = w.dmg * mult;
       if (w.falloff) dmg *= lerp(1, w.falloff, clamp(botHit.distance / Math.max(1, effRange), 0, 1));
       if (w.pellets > 1) dmg *= clamp(1 - botHit.distance / 55, 0.3, 1);
-      anyBotHit = true;
-      anyHead = anyHead || isHead;
-      if (isHead) game.headshots++;
       tracerEnds.push(botHit.point.clone());
-      sparkBurst(game, botHit.point, 0xb42222, 0.32);
-      bloodBurst(game, botHit.point, (isHead ? 1.5 : 1.0) / Math.max(1, w.pellets * 0.45));
       if (Online.active && bot.isRemote) {
+        // Online damage is confirmed by the authoritative server; do not show a hit marker yet.
         onlineHits.push({ targetId: bot.remoteId, part, dmg: Math.round(dmg), headshot: isHead, point: { x: botHit.point.x, y: botHit.point.y, z: botHit.point.z } });
       } else {
-        if (settings.damageNumbers) uiDamageNumber(botHit.point, Math.round(dmg), isHead);
+        const hpBeforeHit = Number(bot.hp) || 0;
         const killed = damageBot(game, bot, dmg, p, { headshot: isHead, point: botHit.point, weapon: w.weaponName });
-        if (killed) anyKill = true;
+        const appliedDamage = killed || (bot.alive && (Number(bot.hp) || 0) < hpBeforeHit);
+        if (appliedDamage) {
+          anyBotHit = true;
+          anyHead = anyHead || isHead;
+          if (isHead) game.headshots++;
+          sparkBurst(game, botHit.point, 0xb42222, 0.32);
+          bloodBurst(game, botHit.point, (isHead ? 1.5 : 1.0) / Math.max(1, w.pellets * 0.45));
+          if (settings.damageNumbers) uiDamageNumber(botHit.point, Math.round(Math.min(dmg, hpBeforeHit)), isHead);
+          if (killed) anyKill = true;
+        }
       }
     } else if (worldHit) {
       tracerEnds.push(worldHit.point.clone());
@@ -12303,7 +12338,11 @@ function damageBot(game, bot, dmg, attacker, opts = {}) {
     }
   }
   if (Online.active && bot.isRemote) return false;
-  bot.hp -= dmg;
+  const hpBeforeDamage = Math.max(0, Number(bot.hp) || 0);
+  const appliedDamage = Math.min(hpBeforeDamage, Math.max(0, Number(dmg) || 0));
+  bot.hp = Math.max(0, hpBeforeDamage - appliedDamage);
+  bot.damageTaken = (Number(bot.damageTaken) || 0) + appliedDamage;
+  if (attacker) attacker.damageDealt = (Number(attacker.damageDealt) || 0) + appliedDamage;
   if (opts.point) bloodBurst(game, opts.point, 0.35);
   bot.flashT = 0.11;
   bot.label.update(bot.hp);
@@ -12400,12 +12439,22 @@ function damagePlayer(game, amount, attacker, weaponName) {
   amount *= (settings.playerArmor === 'hard' ? 1.1 : settings.playerArmor === 'normal' ? 0.85 : 0.6);
   if ((p.dashT || 0) > 0) amount *= 0.3;
   if (p.abilityId === 'bruno' && (p.abilityT || 0) > 0) amount *= 0.8;
+  let appliedDamage = 0;
   if (p.shield > 0) {
     const absorbed = Math.min(p.shield, amount);
     p.shield -= absorbed;
     amount -= absorbed;
-    if (amount <= 0) { uiDamageFlash(); return; }
+    appliedDamage += absorbed;
+    if (amount <= 0) {
+      p.damageTaken = (Number(p.damageTaken) || 0) + appliedDamage;
+      if (attacker) attacker.damageDealt = (Number(attacker.damageDealt) || 0) + appliedDamage;
+      uiDamageFlash(); return;
+    }
   }
+  const hpBeforeDamage = Math.max(0, Number(p.hp) || 0);
+  appliedDamage += Math.min(hpBeforeDamage, Math.max(0, amount));
+  p.damageTaken = (Number(p.damageTaken) || 0) + appliedDamage;
+  if (attacker) attacker.damageDealt = (Number(attacker.damageDealt) || 0) + appliedDamage;
   p.hp -= amount;
   p.lastDamageAt = game.time;
   p.lastAttacker = attacker || null;
@@ -13591,40 +13640,52 @@ function getSortedPlayers(game) {
 
 function finishMatch(game) {
   if (game.phase === 'ended' || game.ended) return;
+  if (Online.active) hideOnlineAds();
   game.ended = true;
   game.phase = 'ended';
   resetInput();
   if (document.pointerLockElement) {
     try { document.exitPointerLock(); } catch (e) {}
   }
-  const rows = getSortedPlayers(game).map((p, i) => ({
-    rank: i + 1,
-    name: p.name,
-    kills: p.kills,
-    deaths: p.deaths,
-    alive: p.isPlayer ? p.alive : p.alive,
-    isPlayer: !!p.isPlayer,
-    isBot: !p.isPlayer,
-    kd: (p.kills / Math.max(1, p.deaths)).toFixed(2)
-  }));
-  const winner = rows[0];
   const p = game.player;
+  const serverRows = Array.isArray(game.authoritativeMatchPlayers) ? game.authoritativeMatchPlayers : null;
+  const rowsUnranked = serverRows
+    ? serverRows.map((r) => ({
+        id: r.id, name: r.name || 'PLAYER', kills: Number(r.kills) || 0, deaths: Number(r.deaths) || 0,
+        damageDealt: Number(r.damageDealt) || 0, damageTaken: Number(r.damageTaken) || 0,
+        alive: !!r.alive, isPlayer: r.id === Online.myId, isBot: !!r.isBot, team: Number(r.team) || 0
+      }))
+    : getSortedPlayers(game).map((r) => ({
+        name: r.name, kills: Number(r.kills) || 0, deaths: Number(r.deaths) || 0,
+        damageDealt: Number(r.damageDealt) || 0, damageTaken: Number(r.damageTaken) || 0,
+        alive: !!r.alive, isPlayer: !!r.isPlayer, isBot: !r.isPlayer, team: Number(r.team) || 0
+      }));
+  rowsUnranked.sort((a, b) => b.kills - a.kills || b.damageDealt - a.damageDealt || a.deaths - b.deaths || a.name.localeCompare(b.name));
+  const rows = rowsUnranked.map((r, i) => ({ ...r, rank: i + 1, kd: (r.kills / Math.max(1, r.deaths)).toFixed(2) }));
+  const winner = rows[0] || { name: p.name, isPlayer: true };
+  const playerRow = rows.find((r) => r.isPlayer);
+  const matchKills = playerRow ? playerRow.kills : (Number(p.kills) || 0);
+  const matchDeaths = playerRow ? playerRow.deaths : (Number(p.deaths) || 0);
+  const damageDealt = playerRow ? playerRow.damageDealt : (Number(p.damageDealt) || 0);
+  const damageTaken = playerRow ? playerRow.damageTaken : (Number(p.damageTaken) || 0);
   const stats = {
-    kills: p.kills,
-    deaths: p.deaths,
-    kd: (p.kills / Math.max(1, p.deaths)).toFixed(2),
+    kills: matchKills,
+    deaths: matchDeaths,
+    damageDealt,
+    damageTaken,
+    kd: (matchKills / Math.max(1, matchDeaths)).toFixed(2),
     accuracy: Math.round((game.shotsHit / Math.max(1, game.shotsFired)) * 100),
     bestStreak: p.bestStreak,
     headshots: game.headshots
   };
   meta.matches += 1;
-  meta.totalKills += p.kills;
-  meta.totalDeaths = (meta.totalDeaths || 0) + p.deaths;
-  meta.best = Math.max(meta.best, p.kills);
+  meta.totalKills += matchKills;
+  meta.totalDeaths = (meta.totalDeaths || 0) + matchDeaths;
+  meta.best = Math.max(meta.best, matchKills);
   {
     const placementNow = rows.findIndex((r) => r.isPlayer) + 1;
-    awardXp(game, 40 + (placementNow === 1 ? 120 : (placementNow <= 3 ? 60 : 20)) + p.kills * 5 + (game.headshots || 0) * 10, true);
-    const coinPayout = 30 + (Math.max(0, p.kills) * 8) + (placementNow === 1 ? 100 : (placementNow <= 3 ? 40 : 0));
+    awardXp(game, 40 + (placementNow === 1 ? 120 : (placementNow <= 3 ? 60 : 20)) + matchKills * 5 + (game.headshots || 0) * 10, true);
+    const coinPayout = 30 + (Math.max(0, matchKills) * 8) + (placementNow === 1 ? 100 : (placementNow <= 3 ? 40 : 0));
     meta.coins = Math.max(0, Number(meta.coins) || 0) + coinPayout;
     meta.coinTotalEarned = (meta.coinTotalEarned || 0) + coinPayout;
     game.coinsEarned = coinPayout;
@@ -14357,6 +14418,8 @@ function handleAuthoritativeHit(msg) {
   if (!g || !msg) return;
 
   if (msg.shooterId === Online.myId) {
+    const dealt = Math.max(0, Number(msg.dmg) || 0);
+    g.player.damageDealt = (Number(g.player.damageDealt) || 0) + dealt;
     uiHitmarker(msg.hp <= 0, !!msg.headshot);
     AudioSys.hit(!!msg.headshot);
     if (msg.point && settings.damageNumbers) {
@@ -14371,6 +14434,7 @@ function handleAuthoritativeHit(msg) {
     const p = g.player;
     p.hp = Number(msg.hp);
     p.shield = Number(msg.shield);
+    p.damageTaken = (Number(p.damageTaken) || 0) + Math.max(0, Number(msg.dmg) || 0);
     p.lastDamageAt = g.time;
     p.shake = Math.min(0.7, p.shake + 0.25);
     AudioSys.hurt();
@@ -14484,9 +14548,11 @@ function handleAuthoritativeMatchEnd(msg) {
   Online.active = false;
   const g = App.game;
   if (!g) return;
+  hideOnlineAds();
   if (Array.isArray(msg.teamScore)) {
     g.teamScore = [Number(msg.teamScore[0]) || 0, Number(msg.teamScore[1]) || 0];
   }
+  if (Array.isArray(msg.players)) g.authoritativeMatchPlayers = msg.players;
   finishMatch(g);
 }
 
@@ -14603,6 +14669,71 @@ function startStateSync() {
   }, 50);
 }
 
+
+let onlineAdsCache = [];
+let onlineAdIndex = 0;
+let onlineAdTimer = null;
+function hideOnlineAds() {
+  if (onlineAdTimer) { clearInterval(onlineAdTimer); onlineAdTimer = null; }
+  const slot = $('onlineAdSlot');
+  if (slot) slot.classList.add('hidden');
+}
+function renderOnlineAd(ad) {
+  const slot = $('onlineAdSlot');
+  if (!slot || !ad) return;
+  const safeUrl = (value) => {
+    try { const u = new URL(String(value || ''), window.location.href); return /^https?:$/.test(u.protocol) ? u.href : ''; }
+    catch (e) { return ''; }
+  };
+  const mediaHost = $('onlineAdMedia');
+  mediaHost.replaceChildren();
+  const mediaUrl = safeUrl(ad.mediaUrl);
+  if (mediaUrl) {
+    const media = document.createElement(ad.mediaType === 'video' ? 'video' : 'img');
+    media.src = mediaUrl;
+    if (ad.mediaType === 'video') { media.autoplay = true; media.muted = true; media.loop = true; media.playsInline = true; }
+    else { media.alt = String(ad.title || 'إعلان'); media.loading = 'lazy'; }
+    mediaHost.appendChild(media);
+  }
+  $('onlineAdTitle').textContent = String(ad.title || 'إعلان');
+  $('onlineAdBody').textContent = String(ad.body || '');
+  $('onlineAdAction').textContent = String(ad.buttonText || 'اعرف المزيد');
+  const link = $('onlineAdLink');
+  const href = safeUrl(ad.linkUrl);
+  if (href) { link.href = href; link.removeAttribute('aria-disabled'); }
+  else { link.removeAttribute('href'); link.setAttribute('aria-disabled', 'true'); }
+  slot.classList.remove('hidden');
+}
+async function loadOnlineAds() {
+  if (!Online.active) { hideOnlineAds(); return; }
+  const slot = $('onlineAdSlot');
+  if (!slot) return;
+  const close = $('onlineAdClose');
+  if (close && !close.dataset.bound) {
+    close.addEventListener('click', hideOnlineAds);
+    close.dataset.bound = '1';
+  }
+  try {
+    const response = await fetch('/api/ads/public?placement=online', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Ads unavailable');
+    const data = await response.json();
+    onlineAdsCache = Array.isArray(data.ads) ? data.ads : [];
+    if (!onlineAdsCache.length || !Online.active) { hideOnlineAds(); return; }
+    onlineAdIndex = 0;
+    renderOnlineAd(onlineAdsCache[onlineAdIndex]);
+    if (onlineAdsCache.length > 1) {
+      if (onlineAdTimer) clearInterval(onlineAdTimer);
+      onlineAdTimer = setInterval(() => {
+        if (!Online.active || !App.game || App.game.phase === 'ended') { hideOnlineAds(); return; }
+        onlineAdIndex = (onlineAdIndex + 1) % onlineAdsCache.length;
+        renderOnlineAd(onlineAdsCache[onlineAdIndex]);
+      }, 15000);
+    }
+  } catch (e) {
+    hideOnlineAds();
+  }
+}
+
 async function startOnlineMatch(cfg) {
   if (!cfg) return;
   Online.active = true;
@@ -14670,6 +14801,7 @@ async function startOnlineMatch(cfg) {
   Online.send({ t: 'weapon_select', classId: g.classId, slot: g.player.activeSlot || 'primary' });
   startStateSync();
   try { onlineShowInGameUI(true); } catch (e) {}
+  loadOnlineAds();
   onlineStatus('المباراة بدأت — فريقك ' + (myTeam === 0 ? 'الأزرق (BLUE)' : 'الأحمر (RED)'));
 }
 
@@ -14711,6 +14843,7 @@ function onlineLeave() {
   stopPingLoop();
   Online.send({ t: 'leave_room' });
   Online.active = false;
+  hideOnlineAds();
   Online.room = '';
   Online.lobby = null;
   Online.ready = false;
@@ -17446,6 +17579,7 @@ function exitFinal() {
   setTimeout(() => { try { window.close(); } catch (e) {} if (typeof returnToMenu === 'function') returnToMenu(); }, 350);
 }
 function returnToMenu() {
+  hideOnlineAds();
   App.mode = 'menu';
   App.starting = false;
   if (document.pointerLockElement) {
@@ -17577,6 +17711,10 @@ function updateHud(dt) {
 
   const hkEl = $('hudKills');
   if (hkEl._k !== p.kills) { hkEl._k = p.kills; hkEl.textContent = String(p.kills); }
+  const hdEl = $('hudDamage');
+  if (hdEl) { const hd = Math.round(Number(p.damageDealt) || 0); if (hdEl._d !== hd) { hdEl._d = hd; hdEl.textContent = String(hd); } }
+  const damageChip = $('onlineDamageChip');
+  if (damageChip) damageChip.classList.toggle('hidden', !Online.active);
   $('hudLimit').textContent = String(game.killLimit);
   const timer = $('hudTimer');
   const tStr = fmtTime(game.timeLeft); if (timer._t !== tStr) { timer._t = tStr; timer.textContent = tStr; }
@@ -18180,13 +18318,15 @@ function uiEndMatch(data) {
   $('endPodium').innerHTML = podium.map((row) =>
     `<div class="podium-row ${row.rank === 1 ? 'first' : ''}">` +
     `<span class="pr-rank">#${row.rank}</span>` +
-    `<span class="pr-name">${escHtml(row.name)}</span>` +
+    `<span class="pr-name">${row.rank === 1 ? '<span class="pr-crown" title="الأكثر إقصاءً">👑</span>' : ''}${escHtml(row.name)}</span>` +
     `${row.isPlayer ? '<span class="pr-tag">YOU</span>' : ''}` +
+    `<span class="pr-damage">${Math.round(Number(row.damageDealt) || 0)} DMG</span>` +
     `<span class="pr-kills">${row.kills}</span></div>`
   ).join('');
 
   $('endStats').innerHTML = [
     ['KILLS', data.stats.kills],
+    ['DAMAGE', Math.round(Number(data.stats.damageDealt) || 0)],
     ['K/D', data.stats.kd],
     ['ACCURACY', data.stats.accuracy + '%'],
     ['HEADSHOTS', data.stats.headshots],
