@@ -2,6 +2,7 @@
 
 const http = require('http');
 const { WebSocketServer } = require('ws');
+const economy = require('./economy-service');
 
 const PORT = Number(process.env.PORT) || 3000;
 const TICK_MS = 50; // 20 Hz world state sync
@@ -318,9 +319,11 @@ function isAllowedAdFileType(mime,buf){
 const AD_FILE_EXTENSIONS={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm'};
 function publicAds(placement='menu'){const n=Date.now(),slot=placement==='online'?'online':'menu';return adsState.ads.filter(a=>(a.placement==='online'?'online':'menu')===slot&&a.enabled&&(!a.startsAt||Date.parse(a.startsAt)<=n)&&(!a.endsAt||Date.parse(a.endsAt)>n)).map(a=>({id:a.id,title:a.title,body:a.body,mediaUrl:a.mediaUrl,mediaType:a.mediaType,linkUrl:a.linkUrl,buttonText:a.buttonText,placement:slot}));}
 function adsApi(req,res,p){
+ if(p.startsWith('/api/economy/') || p==='/api/store/offers') { economy.handle(req,res,p); return true; }
  if(p==='/api/ads/public'&&req.method==='GET'){const placement=new URL(req.url,'http://localhost').searchParams.get('placement')||'menu';reply(res,200,{ads:publicAds(placement)});return true;}
  if(p==='/api/admin/login'&&req.method==='POST'){if(!ADMIN_PASSWORD){reply(res,503,{error:'اضبط ADS_ADMIN_PASSWORD في إعدادات Render أولاً.'});return true;}bodyJson(req).then(d=>{const a=Buffer.from(String(d.password||'')),b=Buffer.from(ADMIN_PASSWORD);if(a.length!==b.length||!crypto.timingSafeEqual(a,b)){reply(res,401,{error:'كلمة المرور غير صحيحة.'});return;}const t=crypto.randomBytes(32).toString('hex');adminSessions.set(t,Date.now()+28800000);reply(res,200,{token:t});}).catch(e=>reply(res,400,{error:e.message}));return true;}
  if(p.startsWith('/api/admin/')){const t=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');const exp=adminSessions.get(t);if(!t||!exp||exp<Date.now()){adminSessions.delete(t);reply(res,401,{error:'انتهت الجلسة، سجّل الدخول مجدداً.'});return true;}
+  if(p.startsWith('/api/admin/store/')) { economy.handle(req,res,p,{admin:true}); return true; }
   if(p==='/api/admin/upload'&&req.method==='POST'){
    bodyJson(req,Math.ceil(MAX_AD_UPLOAD_BYTES*1.5)+65536).then(d=>{
     const mime=String(d.mimeType||'').toLowerCase();
