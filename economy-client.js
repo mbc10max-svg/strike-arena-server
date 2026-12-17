@@ -36,7 +36,14 @@ function render(kind){
 }
 function showOffers(){
  var root=el('sa-e-offers');if(!root)return;
- root.innerHTML=offers.length?offers.map(function(o){return '<div class="offer"><b>'+esc(o.title)+'</b><p>'+esc(o.description||'عرض محدود')+'</p><small>'+(o.currency==='diamond'?'💎':'🪙')+' '+Number(o.price).toLocaleString()+'</small></div>';}).join(''):'';
+ root.innerHTML=offers.map(function(o){return '<div class="offer"><b>'+esc(o.title)+'</b><p>'+esc(o.description||'عرض محدود')+'</p><small>'+(o.currency==='diamond'?'💎':'🪙')+' '+Number(o.price).toLocaleString()+'</small><p><button data-offer-kind="'+esc(o.itemkind)+'" data-offer-id="'+esc(o.itemid)+'">شراء العرض</button></p></div>';}).join('');
+ storeAds.forEach(function(a){
+  var box=document.createElement('div');box.className='offer';var media='';
+  if(a.mediaUrl)media=a.mediaType==='video'?'<video src="'+esc(a.mediaUrl)+'" muted autoplay loop playsinline style="width:100%;max-height:120px;object-fit:cover;border-radius:8px"></video>':'<img src="'+esc(a.mediaUrl)+'" alt="" style="width:100%;max-height:120px;object-fit:cover;border-radius:8px">';
+  box.innerHTML=media+'<b>'+esc(a.title)+'</b><p>'+esc(a.body||'')+'</p>'+(a.linkUrl?'<a href="'+esc(a.linkUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(a.buttonText||'اعرف المزيد')+'</a>':'');
+  root.appendChild(box);
+ });
+ Array.prototype.forEach.call(root.querySelectorAll('button[data-offer-kind]'),function(b){b.onclick=function(){choose(b.dataset.offerKind,b.dataset.offerId);};});
 }
 function choose(kind,id){
  if(busy||!state)return;
