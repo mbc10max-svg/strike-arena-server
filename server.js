@@ -77,7 +77,8 @@ function buildWorldState(room) {
       onGround: p.onGround !== false,
       animState: p.animState || (Math.hypot(p.vx || 0, p.vz || 0) > 0.35 ? 'run' : 'idle'),
       hp: p.hp, maxHp: p.maxHp, shield: p.shield || 0, alive: !!p.alive,
-      kills: p.kills || 0, deaths: p.deaths || 0
+      kills: p.kills || 0, deaths: p.deaths || 0, isBot: !!p.isBot,
+      damageDealt: p.damageDealt || 0, damageTaken: p.damageTaken || 0
     }))
   };
 }
@@ -95,7 +96,7 @@ function makeBot(room, index, team) {
   const sp=spawnPos(team,index);
   return {id:'bot_'+room.code+'_'+(index+1),name:['RAVEN','GHOST','VIPER','NOVA','TITAN','ZERO','FALCON','ECHO','BLAZE','ONYX'][index%10],
     isBot:true,team,classId:'vanguard',characterId:'kaen',slot:'primary',x:sp.x,y:0,z:sp.z,vx:0,vy:0,vz:0,yaw:sp.yaw,
-    hp:150,maxHp:150,shield:25,alive:true,kills:0,deaths:0,fireCd:1.2+Math.random()*1.2,phase:Math.random()*Math.PI*2,respawnTimer:0};
+    hp:150,maxHp:150,shield:25,alive:true,kills:0,deaths:0,damageDealt:0,damageTaken:0,fireCd:1.2+Math.random()*1.2,phase:Math.random()*Math.PI*2,respawnTimer:0};
 }
 function scheduleQuickMatchStart(room) {
   if(!room||!room.quickMatch||room.phase!=='lobby')return;
@@ -121,7 +122,7 @@ function startMatch(room) {
   let bi=0,ri=0;
   for(const p of room.players.values()){
     const sp=spawnPos(p.team,p.team===0?bi++:ri++);
-    Object.assign(p,{x:sp.x,y:sp.y,z:sp.z,yaw:sp.yaw,vx:0,vy:0,vz:0,hp:p.maxHp,shield:25,alive:true,kills:0,deaths:0,lastMoveAt:Date.now(),movementGraceUntil:Date.now()+2500,lastShotAt:0,invalidMoves:0});
+    Object.assign(p,{x:sp.x,y:sp.y,z:sp.z,yaw:sp.yaw,vx:0,vy:0,vz:0,hp:p.maxHp,shield:25,alive:true,kills:0,deaths:0,damageDealt:0,damageTaken:0,lastMoveAt:Date.now(),movementGraceUntil:Date.now()+2500,lastShotAt:0,invalidMoves:0});
   }
   let index=0;
   while(room.players.size+room.bots.size<(room.teamSize||5)*2){
@@ -134,10 +135,15 @@ function startMatch(room) {
 }
 function damageCombatant(room,attacker,target,amount,meta={}) {
   if(room.phase!=='playing'||!target||!target.alive||attacker.team===target.team)return;
-  const damage=Math.max(1,Math.min(80,Number(amount)||22));let remaining=damage;
+  const damage=Math.max(1,Math.min(80,Number(amount)||22));
+  const available=Math.max(0,Number(target.hp)||0)+Math.max(0,Number(target.shield)||0);
+  const appliedDamage=Math.min(damage,available);
+  let remaining=damage;
   if((target.shield||0)>0){const absorbed=Math.min(target.shield,remaining);target.shield-=absorbed;remaining-=absorbed;}
   target.hp=Math.max(0,target.hp-remaining);
-  broadcast(room,{t:'player_hit',shooterId:attacker.id,targetId:target.id,hp:target.hp,shield:target.shield||0,dmg:damage,headshot:!!meta.headshot,point:meta.point||null});
+  attacker.damageDealt=(Number(attacker.damageDealt)||0)+appliedDamage;
+  target.damageTaken=(Number(target.damageTaken)||0)+appliedDamage;
+  broadcast(room,{t:'player_hit',shooterId:attacker.id,targetId:target.id,hp:target.hp,shield:target.shield||0,dmg:appliedDamage,headshot:!!meta.headshot,point:meta.point||null});
   if(target.hp>0)return;
   target.alive=false;target.deaths=(target.deaths||0)+1;attacker.kills=(attacker.kills||0)+1;room.teamScore[attacker.team]++;
   broadcast(room,{t:'player_killed',killerId:attacker.id,killerName:attacker.name,killerKills:attacker.kills,
@@ -187,12 +193,20 @@ function updateQuickBots(room,dt) {
 
 function endMatch(room) {
   if (room.phase !== 'playing') return;
+  const matchPlayers = [...room.players.values(), ...Array.from((room.bots || new Map()).values())]
+    .map((p) => ({
+      id: p.id, name: p.name, team: p.team, isBot: !!p.isBot,
+      kills: Number(p.kills) || 0, deaths: Number(p.deaths) || 0,
+      damageDealt: Math.round(Number(p.damageDealt) || 0),
+      damageTaken: Math.round(Number(p.damageTaken) || 0), alive: !!p.alive
+    }))
+    .sort((a, b) => b.kills - a.kills || b.damageDealt - a.damageDealt || a.deaths - b.deaths);
   room.phase = 'lobby';
   cancelQuickMatchCountdown(room);
   cancelStartCountdown(room);
-  room.bots = new Map();
   for (const p of room.players.values()) p.ready = false;
-  broadcast(room, { t: 'match_end', teamScore: room.teamScore });
+  broadcast(room, { t: 'match_end', teamScore: room.teamScore, players: matchPlayers });
+  room.bots = new Map();
   broadcast(room, buildLobbyState(room));
 }
 
@@ -287,13 +301,13 @@ function saveAds(){const tmp=ADS_FILE+'.tmp';fs.writeFileSync(tmp,JSON.stringify
 function reply(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
 function bodyJson(req){return new Promise((resolve,reject)=>{let b='';req.on('data',c=>{b+=c;if(b.length>65536){reject(Error('الطلب كبير جداً'));req.destroy();}});req.on('end',()=>{try{resolve(b?JSON.parse(b):{});}catch(e){reject(Error('بيانات غير صحيحة'));}});req.on('error',reject);});}
 function safeUrl(v){if(!v)return true;try{const u=new URL(v);return u.protocol==='https:'||u.protocol==='http:';}catch(e){return false;}}
-function publicAds(){const n=Date.now();return adsState.ads.filter(a=>a.enabled&&(!a.startsAt||Date.parse(a.startsAt)<=n)&&(!a.endsAt||Date.parse(a.endsAt)>n)).map(a=>({id:a.id,title:a.title,body:a.body,mediaUrl:a.mediaUrl,mediaType:a.mediaType,linkUrl:a.linkUrl,buttonText:a.buttonText}));}
+function publicAds(placement='menu'){const n=Date.now(),slot=placement==='online'?'online':'menu';return adsState.ads.filter(a=>(a.placement==='online'?'online':'menu')===slot&&a.enabled&&(!a.startsAt||Date.parse(a.startsAt)<=n)&&(!a.endsAt||Date.parse(a.endsAt)>n)).map(a=>({id:a.id,title:a.title,body:a.body,mediaUrl:a.mediaUrl,mediaType:a.mediaType,linkUrl:a.linkUrl,buttonText:a.buttonText,placement:slot}));}
 function adsApi(req,res,p){
- if(p==='/api/ads/public'&&req.method==='GET'){reply(res,200,{ads:publicAds()});return true;}
+ if(p==='/api/ads/public'&&req.method==='GET'){const placement=new URL(req.url,'http://localhost').searchParams.get('placement')||'menu';reply(res,200,{ads:publicAds(placement)});return true;}
  if(p==='/api/admin/login'&&req.method==='POST'){if(!ADMIN_PASSWORD){reply(res,503,{error:'اضبط ADS_ADMIN_PASSWORD في إعدادات Render أولاً.'});return true;}bodyJson(req).then(d=>{const a=Buffer.from(String(d.password||'')),b=Buffer.from(ADMIN_PASSWORD);if(a.length!==b.length||!crypto.timingSafeEqual(a,b)){reply(res,401,{error:'كلمة المرور غير صحيحة.'});return;}const t=crypto.randomBytes(32).toString('hex');adminSessions.set(t,Date.now()+28800000);reply(res,200,{token:t});}).catch(e=>reply(res,400,{error:e.message}));return true;}
  if(p.startsWith('/api/admin/')){const t=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');const exp=adminSessions.get(t);if(!t||!exp||exp<Date.now()){adminSessions.delete(t);reply(res,401,{error:'انتهت الجلسة، سجّل الدخول مجدداً.'});return true;}
   if(p==='/api/admin/ads'&&req.method==='GET'){reply(res,200,adsState);return true;}
-  if(p==='/api/admin/ads'&&req.method==='PUT'){bodyJson(req).then(d=>{if(!Array.isArray(d.ads)||d.ads.length>30){reply(res,400,{error:'قائمة الإعلانات غير صحيحة (الحد 30).'});return;}const out=[];for(const x of d.ads){const a={id:String(x.id||crypto.randomUUID()).slice(0,64),title:String(x.title||'').trim().slice(0,100),body:String(x.body||'').trim().slice(0,240),mediaUrl:String(x.mediaUrl||'').trim().slice(0,2000),mediaType:x.mediaType==='video'?'video':'image',linkUrl:String(x.linkUrl||'').trim().slice(0,2000),buttonText:String(x.buttonText||'اعرف المزيد').slice(0,40),startsAt:x.startsAt?String(x.startsAt).slice(0,40):'',endsAt:x.endsAt?String(x.endsAt).slice(0,40):'',enabled:!!x.enabled};if(!a.title||!safeUrl(a.mediaUrl)||!safeUrl(a.linkUrl)){reply(res,400,{error:'العنوان مطلوب والروابط يجب أن تكون HTTP أو HTTPS.'});return;}if((a.startsAt&&!Number.isFinite(Date.parse(a.startsAt)))||(a.endsAt&&!Number.isFinite(Date.parse(a.endsAt)))||(a.startsAt&&a.endsAt&&Date.parse(a.endsAt)<=Date.parse(a.startsAt))){reply(res,400,{error:'تحقق من تاريخ بداية ونهاية الإعلان.'});return;}out.push(a);}adsState={ads:out,updatedAt:new Date().toISOString()};try{saveAds();reply(res,200,{ok:true,count:out.length});}catch(e){reply(res,500,{error:'فشل حفظ الإعلانات: '+e.message});}}).catch(e=>reply(res,400,{error:e.message}));return true;}
+  if(p==='/api/admin/ads'&&req.method==='PUT'){bodyJson(req).then(d=>{if(!Array.isArray(d.ads)||d.ads.length>30){reply(res,400,{error:'قائمة الإعلانات غير صحيحة (الحد 30).'});return;}const out=[];for(const x of d.ads){const a={id:String(x.id||crypto.randomUUID()).slice(0,64),title:String(x.title||'').trim().slice(0,100),body:String(x.body||'').trim().slice(0,240),mediaUrl:String(x.mediaUrl||'').trim().slice(0,2000),mediaType:x.mediaType==='video'?'video':'image',placement:x.placement==='online'?'online':'menu',linkUrl:String(x.linkUrl||'').trim().slice(0,2000),buttonText:String(x.buttonText||'اعرف المزيد').slice(0,40),startsAt:x.startsAt?String(x.startsAt).slice(0,40):'',endsAt:x.endsAt?String(x.endsAt).slice(0,40):'',enabled:!!x.enabled};if(!a.title||!safeUrl(a.mediaUrl)||!safeUrl(a.linkUrl)){reply(res,400,{error:'العنوان مطلوب والروابط يجب أن تكون HTTP أو HTTPS.'});return;}if((a.startsAt&&!Number.isFinite(Date.parse(a.startsAt)))||(a.endsAt&&!Number.isFinite(Date.parse(a.endsAt)))||(a.startsAt&&a.endsAt&&Date.parse(a.endsAt)<=Date.parse(a.startsAt))){reply(res,400,{error:'تحقق من تاريخ بداية ونهاية الإعلان.'});return;}out.push(a);}adsState={ads:out,updatedAt:new Date().toISOString()};try{saveAds();reply(res,200,{ok:true,count:out.length});}catch(e){reply(res,500,{error:'فشل حفظ الإعلانات: '+e.message});}}).catch(e=>reply(res,400,{error:e.message}));return true;}
   if(p==='/api/admin/logout'&&req.method==='POST'){adminSessions.delete(t);reply(res,200,{ok:true});return true;}reply(res,404,{error:'المسار غير موجود'});return true;}
  return false;
 }
