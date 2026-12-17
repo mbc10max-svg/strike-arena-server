@@ -26,7 +26,7 @@ function render(kind){
  var root=el('sa-e-grid');if(!root||!state)return;
  var rows=catalog.filter(function(x){return x.kind===kind;});
  root.innerHTML=rows.map(function(x){
-  var yes=owned(x.kind,x.id),selected=(kind==='weapon'&&window.settings&&settings.classId===x.id)||(kind==='character'&&window.settings&&settings.characterId===x.id);
+  var yes=owned(x.kind,x.id),selected=(kind==='weapon'&&typeof settings!=='undefined'&&settings.classId===x.id)||(kind==='character'&&typeof settings!=='undefined'&&settings.characterId===x.id);
   var price=x.price===0?'مجاني':(x.currency==='diamond'?'💎 ':'🪙 ')+Number(x.price).toLocaleString();
   var action=yes?(selected?'مجهّز ✓':'استخدم'):'شراء';
   return '<article class="item"><h3>'+esc(x.name)+'</h3><p>'+(kind==='weapon'?'سلاح قتالي':kind==='character'?'شخصية قتالية':'رقصة')+'</p><div class="price">'+(yes?'مملوك ✓':price)+'</div><button data-kind="'+esc(kind)+'" data-id="'+esc(x.id)+'" '+(selected?'disabled':'')+'>'+action+'</button></article>';
@@ -65,8 +65,13 @@ function open(){
  el('sa-economy-store').classList.add('open');render('weapon');showOffers();
  api('/api/store/offers').then(function(d){offers=d.offers||[];showOffers();}).catch(function(){});
 }
+
+function filterLocked(){
+ if(typeof renderClasses==='function'&&!renderClasses.__saEconomyWrapped){var rc=renderClasses;var wrappedClasses=function(){rc();document.querySelectorAll('.weapon-card[data-id]').forEach(function(card){card.style.display=owned('weapon',card.dataset.id)?'':'none';});};wrappedClasses.__saEconomyWrapped=true;renderClasses=wrappedClasses;}
+ if(typeof renderCharacters==='function'&&!renderCharacters.__saEconomyWrapped){var rch=renderCharacters;var wrappedChars=function(){rch();document.querySelectorAll('.char-card[data-id]').forEach(function(card){card.style.display=owned('character',card.dataset.id)?'':'none';});};wrappedChars.__saEconomyWrapped=true;renderCharacters=wrappedChars;}
+}
 function install(){
- styles();modal();
+ styles();modal();filterLocked();
  var old=el('storeBtn');
  if(old){old.addEventListener('click',function(e){e.preventDefault();e.stopImmediatePropagation();open();},true);}
  else{
@@ -84,7 +89,7 @@ function init(){
   if(typeof settings!=='undefined'){
    if(!owned('weapon',settings.classId))settings.classId='vanguard';
    if(!owned('character',settings.characterId))settings.characterId='kaen';
-   try{persist();if(typeof renderClasses==='function')renderClasses();if(typeof renderCharacters==='function')renderCharacters();if(typeof syncCharButton==='function')syncCharButton();if(typeof updateMenu==='function')updateMenu();}catch(e){}
+   try{persist();filterLocked();if(typeof renderClasses==='function')renderClasses();if(typeof renderCharacters==='function')renderCharacters();if(typeof syncCharButton==='function')syncCharButton();if(typeof updateMenu==='function')updateMenu();}catch(e){}
   }
   install();
  }).catch(function(e){console.warn('[SA economy]',e);install();toast('قاعدة بيانات المتجر غير متصلة بعد.');});
