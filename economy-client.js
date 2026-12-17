@@ -7,12 +7,31 @@ function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){retur
 function api(path,method,body){return fetch(path,{method:method||'GET',headers:Object.assign({'Content-Type':'application/json'},token?{Authorization:'Bearer '+token}:{}),body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return {};}).then(function(d){if(!r.ok)throw new Error(d.error||'تعذر الاتصال بالخادم');return d;});});}
 function owned(kind,id){return !!(state&&state.inventory.indexOf(kind+':'+id)>=0);}
 function applyLoadout(){if(typeof settings==='undefined'||!state)return;if(!owned('weapon',settings.classId))settings.classId='vanguard';if(!owned('character',settings.characterId))settings.characterId='kaen';if(!owned('dance',settings.danceId))settings.danceId='moonwalk';if(!owned('outfit',settings.outfitId))settings.outfitId='shadow';if(!owned('armor',settings.armorSkinId))settings.armorSkinId='light';if(!owned('wskin',settings.weaponSkinId))settings.weaponSkinId='obsidian';}
-function syncWalletTop(){if(!state)return;var g=Number(state.wallet.gold||0),d=Number(state.wallet.diamonds||0);if(el('menuCoinAmount'))el('menuCoinAmount').textContent=g.toLocaleString();if(el('storeCoinBalance'))el('storeCoinBalance').textContent=g.toLocaleString();var chip=el('sa-e-top-wallet');if(!chip){var host=document.querySelector('.menu-top-right');if(host){chip=document.createElement('div');chip.id='sa-e-top-wallet';chip.style.cssText='display:inline-flex;gap:7px;align-items:center;padding:7px 10px;border:1px solid #334b68;border-radius:10px;background:#0b1727;color:#e8f2ff;font-size:11px;font-weight:900;white-space:nowrap';host.insertBefore(chip,host.firstChild);}}if(chip)chip.textContent='🪙 '+g.toLocaleString()+'  💎 '+d.toLocaleString();}
+function ensureWalletTop(){
+ var host=document.querySelector('.menu-top-right');if(!host)return null;
+ var chip=el('sa-e-top-wallet');
+ if(!chip){
+  chip=document.createElement('div');chip.id='sa-e-top-wallet';chip.setAttribute('aria-label','رصيد الذهب والماس');
+  chip.innerHTML='<span class="sa-wallet-currency"><i>🪙</i><b id="sa-top-gold">—</b></span><span class="sa-wallet-currency"><i>💎</i><b id="sa-top-diamonds">—</b></span>';
+  chip.style.cssText='display:inline-flex;flex:0 0 auto;gap:6px;align-items:center;padding:6px 8px;border:1px solid #334b68;border-radius:10px;background:linear-gradient(135deg,#10243a,#111a30);color:#e8f2ff;font-size:12px;font-weight:900;white-space:nowrap;direction:ltr;box-shadow:0 4px 14px #0004';
+  host.insertBefore(chip,host.firstChild);
+ }
+ return chip;
+}
+function syncWalletTop(){
+ ensureWalletTop();if(!state)return;
+ var g=Number(state.wallet.gold||0),d=Number(state.wallet.diamonds||0);
+ if(el('menuCoinAmount'))el('menuCoinAmount').textContent=g.toLocaleString();
+ if(el('storeCoinBalance'))el('storeCoinBalance').textContent=g.toLocaleString();
+ if(el('sa-top-gold'))el('sa-top-gold').textContent=g.toLocaleString();
+ if(el('sa-top-diamonds'))el('sa-top-diamonds').textContent=d.toLocaleString();
+}
 function toast(msg){var e=el('sa-economy-toast');if(!e){e=document.createElement('div');e.id='sa-economy-toast';document.body.appendChild(e);}e.textContent=msg;e.classList.add('show');setTimeout(function(){e.classList.remove('show');},2300);}
 function styles(){
  if(el('sa-economy-style'))return;
  var s=document.createElement('style');s.id='sa-economy-style';
  s.textContent='#sa-economy-store{position:fixed;inset:0;z-index:10050;background:rgba(2,6,14,.96);backdrop-filter:blur(12px);display:none;overflow:auto;padding:20px;box-sizing:border-box;color:#f4f7fb;font-family:inherit}#sa-economy-store.open{display:block}#sa-economy-store .head{max-width:1180px;margin:0 auto 18px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}#sa-economy-store h2{margin:0;font-size:28px}#sa-economy-store .wallet{display:flex;gap:8px;flex-wrap:wrap}#sa-economy-store .wallet span{background:#101b2c;border:1px solid #263b58;border-radius:10px;padding:10px 13px}#sa-economy-store button{border:1px solid #38506d;border-radius:10px;padding:10px 14px;background:#14243a;color:#fff;font:inherit;font-weight:800;cursor:pointer}#sa-economy-store button.active,#sa-economy-store button.primary{background:#087eaa;border-color:#159dcc}#sa-economy-store button:disabled{opacity:.5}#sa-economy-store .body{max-width:1180px;margin:auto}#sa-economy-store .tabs{display:flex;gap:8px;margin:16px 0;flex-wrap:wrap}#sa-economy-store .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}#sa-economy-store .item{background:linear-gradient(145deg,#101b2c,#0b1320);border:1px solid #253c58;border-radius:14px;padding:14px;min-height:125px;display:flex;flex-direction:column;gap:8px}#sa-economy-store .item p{margin:0;color:#aab8ca;flex:1;font-size:13px}#sa-economy-store .price{color:#f7d77d;font-weight:900}#sa-economy-store .offers{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}#sa-economy-store .offer{padding:12px;border:1px solid #8c6a27;background:#2a2112;border-radius:10px}#sa-economy-store .note{color:#9baec4;font-size:12px}#sa-economy-store .close{background:#351a22}#sa-economy-toast{position:fixed;z-index:11000;bottom:24px;left:50%;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:#111e30;color:white;padding:12px 18px;border:1px solid #45617e;border-radius:12px;transition:.2s}#sa-economy-toast.show{opacity:1;transform:translate(-50%,0)}#sa-economy-open{background:#0e293b!important;color:#fff!important;border:1px solid #2d90ba!important;border-radius:10px!important;padding:8px 13px!important;font-weight:900!important}@media(max-width:620px){#sa-economy-store .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:390px){#sa-economy-store .grid{grid-template-columns:1fr}}';
+ s.textContent += '#sa-e-top-wallet .sa-wallet-currency{display:inline-flex;align-items:center;gap:4px;padding:3px 5px;border-radius:7px;background:#081321;border:1px solid #263c58}#sa-e-top-wallet .sa-wallet-currency:first-child{color:#f5d477}#sa-e-top-wallet .sa-wallet-currency:last-child{color:#a9d9ff}#sa-e-top-wallet i{font-style:normal;font-size:13px}#sa-e-top-wallet b{font-variant-numeric:tabular-nums;font-size:11px}@media(max-width:620px){#sa-e-top-wallet{gap:3px!important;padding:4px 5px!important;font-size:10px!important}#sa-e-top-wallet .sa-wallet-currency{padding:2px 3px}#sa-e-top-wallet .sa-wallet-currency b{font-size:10px}}';
  document.head.appendChild(s);
 }
 function modal(){
@@ -85,7 +104,7 @@ function filterLocked(){
  if(typeof renderCharacters==='function'&&!renderCharacters.__saEconomyWrapped){var rch=renderCharacters;var wrappedChars=function(){rch();document.querySelectorAll('.char-card[data-id]').forEach(function(card){card.style.display=owned('character',card.dataset.id)?'':'none';});};wrappedChars.__saEconomyWrapped=true;renderCharacters=wrappedChars;}
 }
 function install(){
- styles();modal();filterLocked();
+ styles();ensureWalletTop();modal();filterLocked();
  if(!document.__saEconomyVaultGuard){document.__saEconomyVaultGuard=true;document.addEventListener('click',function(ev){var b=ev.target&&ev.target.closest?ev.target.closest('.vault-item[data-kind][data-id]'):null;if(!b)return;var k=b.dataset.kind,id=b.dataset.id;if(['weapon','character','dance','outfit','armor','wskin'].includes(k)&&!owned(k,id)){ev.preventDefault();ev.stopImmediatePropagation();open();toast('هذا العنصر مقفل. يمكنك شراؤه من المتجر.');}},true);}
  var old=el('storeBtn');
  if(old){old.addEventListener('click',function(e){e.preventDefault();e.stopImmediatePropagation();open();},true);}
