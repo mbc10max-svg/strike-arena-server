@@ -48,5 +48,28 @@ for (const token of mainRequired) {
   assert.ok(mainPage.includes(token), 'index.html is missing required live/online feature: ' + token);
 }
 console.log('[OK] index.html authoritative live scoreboard, match HUD, online ads, end results, and offline bot damage');
- 
+
+const mobilePage = fs.readFileSync(path.join(root, 'strike_arena-mobile.html'), 'utf8');
+for (const token of [
+  'function menuAdsStart()',
+  '/api/ads/public?placement=menu',
+  'body.sa-mobile-edition .sa-mobile-rotate{display:none!important}',
+  '@media (max-width:900px) and (orientation:portrait)',
+  'body.sa-mobile-edition #touchFireBtn',
+  "new URL(raw, window.location.origin)"
+]) {
+  assert.ok(mobilePage.includes(token), 'mobile portrait/ad contract is missing: ' + token);
+}
+console.log('[OK] mobile portrait layout, full-screen touch HUD, menu ads and uploaded media URLs');
+
+const adsAdmin = fs.readFileSync(path.join(root, 'ads-admin.html'), 'utf8');
+for (const token of ['id="mediaFile"', "api('/api/admin/upload'", 'durationDays', 'durationHours']) {
+  assert.ok(adsAdmin.includes(token), 'ads admin is missing: ' + token);
+}
+const serverPage = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+for (const token of ["p==='/api/admin/upload'", 'function safeAdMediaUrl', "reqPath.startsWith('/uploads/')", 'MAX_AD_UPLOAD_BYTES']) {
+  assert.ok(serverPage.includes(token), 'server is missing ad upload feature: ' + token);
+}
+console.log('[OK] admin device file picker, hour/day scheduling, and protected upload endpoint');
+
 console.log('All client feature contract checks passed.');

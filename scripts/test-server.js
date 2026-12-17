@@ -1,6 +1,8 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
 const net = require('node:net');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
@@ -83,8 +85,9 @@ async function run() {
   const port = await reservePort();
   const base = 'http://127.0.0.1:' + port;
   const wsUrl = 'ws://127.0.0.1:' + port;
+  const testStorage = fs.mkdtempSync(path.join(os.tmpdir(), 'strike-arena-ads-test-'));
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT: String(port), NODE_ENV: 'test' },
+    env: { ...process.env, PORT: String(port), NODE_ENV: 'test', ADS_ADMIN_PASSWORD: 'test-admin-password', ADS_DATA_FILE: path.join(testStorage, 'ads-data.json'), ADS_UPLOAD_DIR: path.join(testStorage, 'uploads') },
     stdio: ['ignore', 'ignore', 'pipe']
   });
   let serverErrors = '';
@@ -100,6 +103,33 @@ async function run() {
     const adsPayload = await adsResponse.json();
     assert.ok(Array.isArray(adsPayload.ads), 'online ad endpoint must return an ads array');
     console.log('[OK] public online advertising endpoint');
+
+    const unauthUpload = await fetch(base + '/api/admin/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mimeType: 'image/png', dataBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/mY8AAAAASUVORK5CYII=' }) });
+    assert.equal(unauthUpload.status, 401, 'uploads must require an admin session');
+    const adminLogin = await fetch(base + '/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'test-admin-password' }) });
+    assert.equal(adminLogin.status, 200);
+    const adminSession = await adminLogin.json();
+    const adminHeaders = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminSession.token };
+    const uploaded = await fetch(base + '/api/admin/upload', { method: 'POST', headers: adminHeaders, body: JSON.stringify({ mimeType: 'image/png', dataBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/mY8AAAAASUVORK5CYII=' }) });
+    assert.equal(uploaded.status, 201);
+    const uploadInfo = await uploaded.json();
+    assert.ok(uploadInfo.mediaUrl.startsWith('/uploads/') && uploadInfo.mediaUrl.endsWith('.png'));
+    const mediaResponse = await fetch(base + uploadInfo.mediaUrl);
+    assert.equal(mediaResponse.status, 200);
+    assert.equal(mediaResponse.headers.get('content-type'), 'image/png');
+    const beginsAt = new Date(Date.now() - 1000).toISOString();
+    const finishesAt = new Date(Date.now() + 27 * 60 * 60 * 1000).toISOString();
+    const savedAdResponse = await fetch(base + '/api/admin/ads', { method: 'PUT', headers: adminHeaders, body: JSON.stringify({ ads: [{ id: 'test-upload-ad', title: 'Uploaded test ad', body: '', mediaUrl: uploadInfo.mediaUrl, mediaType: 'image', placement: 'menu', linkUrl: '', buttonText: 'Open', startsAt: beginsAt, endsAt: finishesAt, durationDays: 1, durationHours: 3, enabled: true }] }) });
+    assert.equal(savedAdResponse.status, 200);
+    const menuAdsResponse = await fetch(base + '/api/ads/public?placement=menu');
+    const menuAds = await menuAdsResponse.json();
+    assert.equal(menuAds.ads.length, 1);
+    assert.equal(menuAds.ads[0].mediaUrl, uploadInfo.mediaUrl);
+    const storedAdsResponse = await fetch(base + '/api/admin/ads', { headers: adminHeaders });
+    const storedAds = await storedAdsResponse.json();
+    assert.equal(storedAds.ads[0].durationDays, 1);
+    assert.equal(storedAds.ads[0].durationHours, 3);
+    console.log('[OK] authenticated device media upload, public media serving, menu ads, and day/hour schedule');
 
     // Quick-match queue accepts players and places them in the same 5v5 room.
     const quickA = makeClient(wsUrl); clients.push(quickA);
@@ -241,6 +271,7 @@ async function run() {
       child.once('exit', resolve);
       setTimeout(resolve, 1500);
     });
+    fs.rmSync(testStorage, { recursive: true, force: true });
     if (serverErrors) process.stderr.write(serverErrors);
   }
 }
