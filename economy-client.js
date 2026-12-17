@@ -7,6 +7,7 @@ function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){retur
 function api(path,method,body){return fetch(path,{method:method||'GET',headers:Object.assign({'Content-Type':'application/json'},token?{Authorization:'Bearer '+token}:{}),body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return {};}).then(function(d){if(!r.ok)throw new Error(d.error||'تعذر الاتصال بالخادم');return d;});});}
 function owned(kind,id){return !!(state&&state.inventory.indexOf(kind+':'+id)>=0);}
 function applyLoadout(){if(typeof settings==='undefined'||!state)return;if(!owned('weapon',settings.classId))settings.classId='vanguard';if(!owned('character',settings.characterId))settings.characterId='kaen';if(!owned('dance',settings.danceId))settings.danceId='moonwalk';if(!owned('outfit',settings.outfitId))settings.outfitId='shadow';if(!owned('armor',settings.armorSkinId))settings.armorSkinId='light';if(!owned('wskin',settings.weaponSkinId))settings.weaponSkinId='obsidian';}
+function syncWalletTop(){if(!state)return;var g=Number(state.wallet.gold||0),d=Number(state.wallet.diamonds||0);if(el('menuCoinAmount'))el('menuCoinAmount').textContent=g.toLocaleString();if(el('storeCoinBalance'))el('storeCoinBalance').textContent=g.toLocaleString();var chip=el('sa-e-top-wallet');if(!chip){var host=document.querySelector('.menu-top-right');if(host){chip=document.createElement('div');chip.id='sa-e-top-wallet';chip.style.cssText='display:inline-flex;gap:7px;align-items:center;padding:7px 10px;border:1px solid #334b68;border-radius:10px;background:#0b1727;color:#e8f2ff;font-size:11px;font-weight:900;white-space:nowrap';host.insertBefore(chip,host.firstChild);}}if(chip)chip.textContent='🪙 '+g.toLocaleString()+'  💎 '+d.toLocaleString();}
 function toast(msg){var e=el('sa-economy-toast');if(!e){e=document.createElement('div');e.id='sa-economy-toast';document.body.appendChild(e);}e.textContent=msg;e.classList.add('show');setTimeout(function(){e.classList.remove('show');},2300);}
 function styles(){
  if(el('sa-economy-style'))return;
@@ -32,7 +33,7 @@ function render(kind){
   var action=yes?(selected?'مجهّز ✓':'استخدم'):'شراء';
   return '<article class="item"><h3>'+esc(x.name)+'</h3><p>'+(kind==='weapon'?'سلاح قتالي':kind==='character'?'شخصية قتالية':'رقصة')+'</p><div class="price">'+(yes?'مملوك ✓':price)+'</div><button data-kind="'+esc(kind)+'" data-id="'+esc(x.id)+'" '+(selected?'disabled':'')+'>'+action+'</button></article>';
  }).join('')||'<p>لا توجد عناصر.</p>';
- el('sa-e-wallet').innerHTML=wallet();
+ el('sa-e-wallet').innerHTML=wallet();syncWalletTop();
  Array.prototype.forEach.call(root.querySelectorAll('button[data-id]'),function(b){b.onclick=function(){choose(b.dataset.kind,b.dataset.id);};});
 }
 function showOffers(){
@@ -63,14 +64,14 @@ function choose(kind,id){
  }
  busy=true;
  api('/api/economy/purchase','POST',{kind:kind,id:id}).then(function(d){
-  state={playerId:d.playerId,wallet:d.wallet,inventory:d.inventory};
+  state={playerId:d.playerId,wallet:d.wallet,inventory:d.inventory};syncWalletTop();
   if(typeof settings!=='undefined'){if(!owned('weapon',settings.classId))settings.classId='vanguard';if(!owned('character',settings.characterId))settings.characterId='kaen';try{persist();}catch(e){}}
   render(kind);try{if(typeof renderClasses==='function')renderClasses();if(typeof renderCharacters==='function')renderCharacters();}catch(e){}toast('تم شراء '+item.name+'.');
  }).catch(function(e){toast(e.message);}).finally(function(){busy=false;});
 }
 function daily(){
  if(busy)return;busy=true;
- api('/api/economy/daily-reward','POST',{}).then(function(d){state={playerId:d.playerId,wallet:d.wallet,inventory:d.inventory};render(document.querySelector('#sa-economy-store [data-kind].active')?.dataset.kind||'weapon');toast('حصلت على 120 ذهب و3 ماسات.');}).catch(function(e){toast(e.message);}).finally(function(){busy=false;});
+ api('/api/economy/daily-reward','POST',{}).then(function(d){state={playerId:d.playerId,wallet:d.wallet,inventory:d.inventory};syncWalletTop();render(document.querySelector('#sa-economy-store [data-kind].active')?.dataset.kind||'weapon');toast('حصلت على 120 ذهب و3 ماسات.');}).catch(function(e){toast(e.message);}).finally(function(){busy=false;});
 }
 function open(){
  modal();if(!state){toast('المتجر غير متصل حالياً.');return;}
@@ -97,7 +98,7 @@ function init(){
  token=localStorage.getItem(TOKEN_KEY)||'';
  api('/api/economy/session','POST',{}).then(function(d){
   if(d.sessionToken){token=d.sessionToken;localStorage.setItem(TOKEN_KEY,token);}
-  state={playerId:d.playerId,wallet:d.wallet,inventory:d.inventory};
+  state={playerId:d.playerId,wallet:d.wallet,inventory:d.inventory};syncWalletTop();
   return api('/api/economy/catalog').then(function(c){catalog=c.items||[];});
  }).then(function(){
   if(typeof settings!=='undefined'){
