@@ -96,7 +96,9 @@ async function run() {
   try {
     const health = await waitForHealth(base, child);
     assert.equal(health.service, 'STRIKE ARENA');
-    console.log('[OK] health endpoint and 10-player server cap');
+    assert.equal(typeof health.databaseConfigured, 'boolean');
+    assert.equal(typeof health.adminPanelConfigured, 'boolean');
+    console.log('[OK] health endpoint, deployment readiness flags, and 10-player server cap');
 
     const adsResponse = await fetch(base + '/api/ads/public?placement=online');
     assert.equal(adsResponse.status, 200);
