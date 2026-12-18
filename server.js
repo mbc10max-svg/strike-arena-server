@@ -396,7 +396,7 @@ const server = http.createServer((req, res) => {
     const playerCount = Array.from(rooms.values()).reduce((n, room) => n + room.players.size, 0);
     const roomCount = rooms.size;
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ ok: true, service: 'STRIKE ARENA', rooms: roomCount, players: playerCount, maxPlayersPerRoom: MAX_PLAYERS, matchmaking: 'active' }));
+    res.end(JSON.stringify({ ok: true, service: 'STRIKE ARENA', rooms: roomCount, players: playerCount, maxPlayersPerRoom: MAX_PLAYERS, matchmaking: 'active', databaseConfigured: !!process.env.DATABASE_URL, adminPanelConfigured: !!ADMIN_PASSWORD }));
     return;
   }
 
