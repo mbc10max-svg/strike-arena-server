@@ -17697,13 +17697,19 @@ function uiPauseGame() {
 
 function resumeGame() {
   const game = App.game;
-  if (!game || game.phase !== 'paused') return;
-  $('pauseScreen').classList.add('hidden');
-  game.phase = App_pausedFrom || 'playing';
-  if (game.phase === 'countdown') uiSetCountdown(Math.max(1, Math.ceil(game.countdown)));
+  const pauseScreen = $('pauseScreen');
+  if (!game || !pauseScreen || pauseScreen.classList.contains('hidden')) return;
+  // Restore the locally paused simulation even if a network snapshot changed
+  // the phase while the pause overlay was open.
+  const restorePhase = (App_pausedFrom === 'countdown' && Number(game.countdown) > 0)
+    ? 'countdown' : 'playing';
+  game.phase = restorePhase;
+  pauseScreen.classList.add('hidden');
+  if (restorePhase === 'countdown') uiSetCountdown(Math.max(1, Math.ceil(game.countdown)));
   resetInput();
-  AudioSys.uiClick();
-  requestLock();
+  try { AudioSys.uiClick(); } catch (e) {}
+  // Pointer lock is optional (mobile browsers do not support it).
+  try { if (typeof requestLock === 'function' && !('ontouchstart' in window)) requestLock(); } catch (e) {}
 }
 
 /* ============================================================
@@ -18355,24 +18361,36 @@ function fillScoreboard() {
       })).sort((a, b) => b.kills - a.kills || b.damageDealt - a.damageDealt || a.deaths - b.deaths || a.name.localeCompare(b.name))
     : getSortedPlayers(game);
   $('sbMeta').textContent = game.killLimit + ' KILLS · ' + fmtTime(game.timeLeft);
-  $('scoreRows').innerHTML = players.map((p, i) => {
-    const rank = i + 1;
-    const kd = (p.kills / Math.max(1, p.deaths)).toFixed(2);
-    const teamTag = p.team === 0
-      ? '<span class="you-tag" style="background:rgba(63,214,255,.22);color:#67e8f9">BLUE</span>'
-      : (p.team === 1 ? '<span class="you-tag" style="background:rgba(255,70,85,.22);color:#fda4af">RED</span>' : '');
-    const playerTag = p.isPlayer ? '<span class="you-tag">YOU</span>'
-      : (p.isRemote ? '<span class="bot-tag remote-tag">ONLINE</span>' : '<span class="bot-tag">BOT</span>');
-    return '<div class="sb-row ' + (p.isPlayer ? 'my-row' : '') + '">' +
-      '<span class="sb-rank ' + (rank === 1 ? 'top1' : '') + '">' + rank + '</span>' +
-      '<span class="sb-name">' + escHtml(p.name) + (rank === 1 ? '<span class="sb-crown" title="الأكثر إقصاءً">👑</span>' : '') + teamTag + playerTag + '</span>' +
-      '<span class="sb-num">' + p.kills + '</span>' +
-      '<span class="sb-num sb-damage">' + (Number(p.damageDealt) || 0) + '</span>' +
-      '<span class="sb-num">' + p.deaths + '</span>' +
-      '<span class="sb-kd">' + kd + '</span>' +
-      '<span class="sb-state ' + (p.alive ? '' : 'dead') + '">' + (p.alive ? 'ALIVE' : 'DEAD') + '</span>' +
-      '</div>';
-  }).join('');
+  const bestKills = Math.max(0, ...players.map(p => Number(p.kills) || 0));
+  const renderTeam = (teamId, label, color) => {
+    const squad = players.filter(p => Number(p.team) === teamId)
+      .sort((a,b) => (Number(b.kills)||0)-(Number(a.kills)||0) ||
+        (Number(b.damageDealt)||0)-(Number(a.damageDealt)||0) ||
+        (Number(a.deaths)||0)-(Number(b.deaths)||0));
+    const rows = squad.map((p, i) => {
+      const rank = i + 1;
+      const kd = ((Number(p.kills)||0) / Math.max(1, Number(p.deaths)||0)).toFixed(2);
+      const teamTag = '<span class="you-tag" style="background:' + color + '22;color:' + color + '">' + label + '</span>';
+      const playerTag = p.isPlayer ? '<span class="you-tag">YOU</span>'
+        : (p.isRemote ? '<span class="bot-tag remote-tag">ONLINE</span>' : '<span class="bot-tag">BOT</span>');
+      const crown = bestKills > 0 && Number(p.kills) === bestKills ? '<span class="sb-crown" title="الأكثر إقصاءً">👑</span>' : '';
+      return '<div class="sb-row ' + (p.isPlayer ? 'my-row' : '') + '">' +
+        '<span class="sb-rank ' + (rank === 1 ? 'top1' : '') + '">' + (i+1) + '</span>' +
+        '<span class="sb-name">' + escHtml(p.name) + crown + teamTag + playerTag + '</span>' +
+        '<span class="sb-num">' + (Number(p.kills)||0) + '</span>' +
+        '<span class="sb-num sb-damage">' + (Number(p.damageDealt)||0) + '</span>' +
+        '<span class="sb-num">' + (Number(p.deaths)||0) + '</span>' +
+        '<span class="sb-kd">' + kd + '</span>' +
+        '<span class="sb-state ' + (p.alive ? '' : 'dead') + '">' + (p.alive ? 'ALIVE' : 'DEAD') + '</span>' +
+        '</div>';
+    }).join('');
+    return '<section class="sa-team-score-group" style="margin:8px 0 14px;border:1px solid ' + color + '55;border-radius:10px;overflow:hidden">' +
+      '<header style="display:flex;justify-content:space-between;padding:9px 12px;background:' + color + '18;color:' + color + ';font-weight:900">' +
+      '<span>' + label + ' TEAM</span><span>' + squad.length + ' PLAYERS</span></header>' +
+      (rows || '<div class="sb-row">لا يوجد لاعبون</div>') + '</section>';
+  };
+  $('scoreRows').innerHTML = renderTeam(0,'BLUE','#3fd6ff') + renderTeam(1,'RED','#ff4655') +
+    players.filter(p => Number(p.team) !== 0 && Number(p.team) !== 1).map(p => '<div class="sb-row"><span class="sb-name">' + escHtml(p.name) + '</span></div>').join('');
 }
 
 function uiEndMatch(data) {
