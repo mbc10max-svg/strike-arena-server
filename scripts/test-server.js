@@ -145,9 +145,16 @@ async function run() {
     quickB.send({ t: 'quick_match', playerId: 'test-quick-b', name: 'QUICK_B', classId: 'vanguard', characterId: 'kaen' });
     const quickBJoined = await quickB.waitFor((m) => m.t === 'room_joined');
     assert.equal(quickBJoined.roomCode, quickAJoined.roomCode);
+    const quickAStarted = await quickA.waitFor((m) => m.t === 'match_start', 24000);
+    const quickBStarted = await quickB.waitFor((m) => m.t === 'match_start', 24000);
+    assert.equal(quickAStarted.roomCode, quickAJoined.roomCode);
+    assert.equal(quickBStarted.roomCode, quickAJoined.roomCode);
+    assert.equal(quickAStarted.humanCount, 2);
+    assert.equal(quickAStarted.botCount, 8);
+    assert.equal(quickAStarted.players.length, 10);
     await quickA.close();
     await quickB.close();
-    console.log('[OK] quick-match queue joins players into one 5v5 room');
+    console.log('[OK] quick-match countdown reaches match_start and fills the 5v5 match with bots');
 
     // A 1v1 private room: verify team capacity, movement, and server-side hit validation.
     const host = makeClient(wsUrl); clients.push(host);
