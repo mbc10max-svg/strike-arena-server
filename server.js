@@ -233,8 +233,9 @@ function removePlayer(room, playerId, disconnected = false) {
   if (!p) return;
   // A lobby countdown belongs to the current lobby membership; cancel it if anyone leaves.
   cancelStartCountdown(room);
-  // Quick-match slots must be freed immediately so another player can fill a disconnect.
-  if (disconnected && room.quickMatch) disconnected = false;
+  // Keep quick-match players in the room during an active match so their
+  // authenticated session can reconnect and resume. Lobby disconnects are
+  // still removed immediately, freeing their matchmaking slot.
   if (disconnected) {
     p.connected = false;
     p.ws = null;
