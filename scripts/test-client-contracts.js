@@ -89,6 +89,10 @@ const economyClient = fs.readFileSync(path.join(root, 'economy-client.js'), 'utf
 for (const token of ["api('/api/economy/daily-reward','POST',{})", 'function daily(autoClaim)', 'daily(true);', 'مكافأة الدخول: +120 ذهب و+3 ماسات.', "if(old){old.addEventListener('click'"]) {
   assert.ok(economyClient.includes(token), 'economy-client.js is missing daily login/store behavior: ' + token);
 }
+assert.ok(economyClient.includes("el('sa-e-daily').onclick=function(){daily(false);};"), 'manual daily reward click must not be mistaken for automatic claim');
+for (const page of [mainPage, mobilePage]) {
+  assert.ok(page.includes('src="economy-client.js"'), 'PC and mobile must load the same persistent economy client');
+}
 console.log('[OK] automatic daily login reward, duplicate-claim protection, and store button wiring');
 
 console.log('All client feature contract checks passed.');
