@@ -129,6 +129,14 @@ async function run() {
     const storedAds = await storedAdsResponse.json();
     assert.equal(storedAds.ads[0].durationDays, 1);
     assert.equal(storedAds.ads[0].durationHours, 3);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const rejected = await fetch(base + '/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'wrong-password' }) });
+      assert.equal(rejected.status, 401, 'wrong admin passwords should be rejected');
+    }
+    const rateLimited = await fetch(base + '/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'test-admin-password' }) });
+    assert.equal(rateLimited.status, 429, 'admin login must temporarily block repeated password guessing');
+    assert.ok(Number(rateLimited.headers.get('retry-after')) > 0);
+    console.log('[OK] admin login rate limit blocks repeated password guessing');
     console.log('[OK] authenticated device media upload, public media serving, menu ads, and day/hour schedule');
 
     // Quick-match queue accepts players and places them in the same 5v5 room.
