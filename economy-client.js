@@ -88,9 +88,9 @@ function choose(kind,id){
   render(kind);try{if(typeof renderClasses==='function')renderClasses();if(typeof renderCharacters==='function')renderCharacters();}catch(e){}toast('تم شراء '+item.name+'.');
  }).catch(function(e){toast(e.message);}).finally(function(){busy=false;});
 }
-function daily(){
- if(busy)return;busy=true;
- api('/api/economy/daily-reward','POST',{}).then(function(d){state={playerId:d.playerId,wallet:d.wallet,inventory:d.inventory};syncWalletTop();render(document.querySelector('#sa-economy-store [data-kind].active')?.dataset.kind||'weapon');toast('حصلت على 120 ذهب و3 ماسات.');}).catch(function(e){toast(e.message);}).finally(function(){busy=false;});
+function daily(autoClaim){
+ if(busy||!state)return;busy=true;
+ api('/api/economy/daily-reward','POST',{}).then(function(d){state={playerId:d.playerId,wallet:d.wallet,inventory:d.inventory};syncWalletTop();render(document.querySelector('#sa-economy-store [data-kind].active')?.dataset.kind||'weapon');toast('مكافأة الدخول: +120 ذهب و+3 ماسات.');}).catch(function(e){if(String(e.message||'').indexOf('استلمت المكافأة اليومية بالفعل')>=0){if(!autoClaim)toast('استلمت مكافأة اليوم بالفعل. عد غداً.');return;}if(!autoClaim)toast(e.message);else console.warn('[SA daily reward]',e.message);}).finally(function(){busy=false;});
 }
 function open(){
  modal();if(!state){toast('المتجر غير متصل حالياً.');return;}
@@ -125,6 +125,7 @@ function init(){
    try{persist();filterLocked();if(typeof renderClasses==='function')renderClasses();if(typeof renderCharacters==='function')renderCharacters();if(typeof syncCharButton==='function')syncCharButton();if(typeof updateMenu==='function')updateMenu();}catch(e){}
   }
   install();
+  daily(true);
  }).catch(function(e){console.warn('[SA economy]',e);install();toast('قاعدة بيانات المتجر غير متصلة بعد.');});
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
