@@ -165,27 +165,44 @@ function damageCombatant(room,attacker,target,amount,meta={}) {
 }
 function updateQuickBots(room,dt) {
   if(!room.bots||!room.bots.size||room.phase!=='playing')return;
-  const humans=Array.from(room.players.values()).filter(p=>p.connected),all=[...humans,...Array.from(room.bots.values())];
-  for(const bot of room.bots.values()){
+  const humans=Array.from(room.players.values()).filter(p=>p.connected&&p.alive);
+  const bots=Array.from(room.bots.values());
+  const combatants=[...humans,...bots];
+  for(const bot of bots){
     if(!bot.alive){
       bot.respawnTimer-=dt;
-      if(bot.respawnTimer<=0){const sp=spawnPos(bot.team,Math.floor(Math.random()*5));
-        Object.assign(bot,{x:sp.x,y:0,z:sp.z,yaw:sp.yaw,vx:0,vz:0,hp:bot.maxHp,shield:25,alive:true,fireCd:1});
-        broadcast(room,{t:'player_respawned',id:bot.id,...sp,hp:bot.hp,shield:bot.shield});}
+      if(bot.respawnTimer<=0){
+        const sp=spawnPos(bot.team,Math.floor(Math.random()*5));
+        Object.assign(bot,{x:sp.x,y:0,z:sp.z,yaw:sp.yaw,vx:0,vy:0,vz:0,hp:bot.maxHp,shield:25,alive:true,fireCd:1,phase:Math.random()*6.28});
+        broadcast(room,{t:'player_respawned',id:bot.id,...sp,hp:bot.hp,shield:bot.shield});
+      }
       continue;
     }
-    const targets=all.filter(p=>p.alive&&p.team!==bot.team);
+    const targets=combatants.filter(p=>p!==bot&&p.alive&&p.team!==bot.team&&Number.isFinite(p.x)&&Number.isFinite(p.z));
     targets.sort((a,b)=>Math.hypot(a.x-bot.x,a.z-bot.z)-Math.hypot(b.x-bot.x,b.z-bot.z));
-    const target=targets[0];if(!target)continue;
-    const dx=target.x-bot.x,dz=target.z-bot.z,dist=Math.max(.001,Math.hypot(dx,dz)),nx=dx/dist,nz=dz/dist;
-    bot.yaw=Math.atan2(dx,dz);bot.phase+=dt*1.7;
-    const strafe=Math.sin(bot.phase)*.42,forward=dist>15?1:dist<7?-.35:0;
-    const mx=nx*forward-nz*strafe,mz=nz*forward+nx*strafe,ml=Math.max(.001,Math.hypot(mx,mz));
-    bot.vx=mx/ml*3.1;bot.vz=mz/ml*3.1;bot.x+=bot.vx*dt;bot.z+=bot.vz*dt;
+    const target=targets[0];
+    bot.phase=(bot.phase||0)+dt*1.8;
+    let nx=0,nz=0,dist=Infinity;
+    if(target){
+      const dx=target.x-bot.x,dz=target.z-bot.z;
+      dist=Math.max(.001,Math.hypot(dx,dz));nx=dx/dist;nz=dz/dist;
+      bot.yaw=Math.atan2(dx,dz);
+    } else {
+      // Keep bots visibly active while waiting for an opponent to enter their sight.
+      nx=Math.sin(bot.phase*.37);nz=Math.cos(bot.phase*.37);
+    }
+    const strafe=Math.sin(bot.phase)*.28;
+    const forward=target?(dist>10?1:dist<5?-.2:0):.55;
+    let mx=nx*forward-nz*strafe,mz=nz*forward+nx*strafe;
+    const ml=Math.hypot(mx,mz)||1;mx/=ml;mz/=ml;
+    bot.vx=mx*3.0;bot.vz=mz*3.0;
+    bot.x+=bot.vx*dt;bot.z+=bot.vz*dt;
+    // Keep bots inside the playable arena.
+    bot.x=Math.max(-42,Math.min(42,bot.x));bot.z=Math.max(-42,Math.min(42,bot.z));
     bot.fireCd-=dt;
-    if(dist<42&&bot.fireCd<=0){
-      bot.fireCd=.48+Math.random()*.38;
-      const accuracy=Math.max(.24,.66-dist*.009);
+    if(target&&dist<42&&bot.fireCd<=0){
+      bot.fireCd=.55+Math.random()*.4;
+      const accuracy=Math.max(.2,.62-dist*.008);
       if(Math.random()<accuracy&&Math.random()<.72)damageCombatant(room,bot,target,13+Math.floor(Math.random()*7),{weapon:'AR'});
       broadcast(room,{t:'player_shoot',id:bot.id,classId:bot.classId,slot:'primary',origin:{x:bot.x,y:1.35,z:bot.z},dir:{x:nx,y:0,z:nz}});
     }
