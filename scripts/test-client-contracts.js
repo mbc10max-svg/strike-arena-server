@@ -85,4 +85,10 @@ for (const token of ["p==='/api/admin/upload'", 'function safeAdMediaUrl', "reqP
 }
 console.log('[OK] admin device file picker, hour/day scheduling, and protected upload endpoint');
 
+const economyClient = fs.readFileSync(path.join(root, 'economy-client.js'), 'utf8');
+for (const token of ["api('/api/economy/daily-reward','POST',{})", 'function daily(autoClaim)', 'daily(true);', 'مكافأة الدخول: +120 ذهب و+3 ماسات.', "if(old){old.addEventListener('click'"]) {
+  assert.ok(economyClient.includes(token), 'economy-client.js is missing daily login/store behavior: ' + token);
+}
+console.log('[OK] automatic daily login reward, duplicate-claim protection, and store button wiring');
+
 console.log('All client feature contract checks passed.');
