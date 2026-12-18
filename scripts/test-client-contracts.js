@@ -19,15 +19,14 @@ const required = [
   'remote-tag'
 ];
 
-for (const filename of ['strike_arena-pc.html', 'strike_arena-mobile.html']) {
-  const source = fs.readFileSync(path.join(root, filename), 'utf8');
-  for (const token of required) {
-    assert.ok(source.includes(token), filename + ' is missing required online feature: ' + token);
-  }
-  assert.ok(source.includes('function onlineAdsStop()'), filename + ' must clean up ad timers');
-  assert.ok(source.includes('onlineCombatHudStop();'), filename + ' must clean up the combat HUD');
-  console.log('[OK] ' + filename + ' online results, damage leaderboard, MVP crown, and ad integration');
+const pcPage = fs.readFileSync(path.join(root, 'strike_arena-pc.html'), 'utf8');
+for (const token of required) {
+  assert.ok(pcPage.includes(token), 'strike_arena-pc.html is missing required legacy compatibility feature: ' + token);
 }
+assert.ok(pcPage.includes('function onlineAdsStop()'), 'strike_arena-pc.html must clean up ad timers');
+assert.ok(pcPage.includes('onlineCombatHudStop();'), 'strike_arena-pc.html must clean up the combat HUD');
+console.log('[OK] strike_arena-pc.html legacy compatibility contracts');
+
 
 
 const mainPage = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
@@ -51,16 +50,30 @@ console.log('[OK] index.html authoritative live scoreboard, match HUD, online ad
 
 const mobilePage = fs.readFileSync(path.join(root, 'strike_arena-mobile.html'), 'utf8');
 for (const token of [
-  'function menuAdsStart()',
-  '/api/ads/public?placement=menu',
-  'body.sa-mobile-edition .sa-mobile-rotate{display:none!important}',
+  'function updateOnlineMatchHud()',
+  'function hideOnlineMatchHud()',
+  'g.authoritativeMatchPlayers = wsMsg.players',
+  'game.authoritativeMatchPlayers',
+  'sb-damage',
+  'damageDealt',
+  'loadOnlineAds();',
+  '/api/ads/public?placement=online',
+  'hideOnlineMatchHud();',
+  'pr-crown',
+  'Offline practice: allow damage to every bot',
+  '<body class="sa-mobile-edition">',
+  'viewport-fit=cover',
   '@media (max-width:900px) and (orientation:portrait)',
   'body.sa-mobile-edition #touchFireBtn',
-  "new URL(raw, window.location.origin)"
+  'id="quickMatchBtn"',
+  'id="storeModal"',
+  'id="vaultModal"',
+  'function triggerQuickMatch',
+  'function translateLanguageTree'
 ]) {
-  assert.ok(mobilePage.includes(token), 'mobile portrait/ad contract is missing: ' + token);
+  assert.ok(mobilePage.includes(token), 'mobile latest-PC sync or touch contract is missing: ' + token);
 }
-console.log('[OK] mobile portrait layout, full-screen touch HUD, menu ads and uploaded media URLs');
+console.log('[OK] mobile latest PC systems, online HUD, portrait layout, touch controls, store and vault');
 
 const adsAdmin = fs.readFileSync(path.join(root, 'ads-admin.html'), 'utf8');
 for (const token of ['id="mediaFile"', "api('/api/admin/upload'", 'durationDays', 'durationHours']) {
