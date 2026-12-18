@@ -39,7 +39,7 @@ function modal(){
  var e=document.createElement('section');e.id='sa-economy-store';e.innerHTML='<div class="head"><div><small style="color:#6acdf4;font-weight:900">STRIKE ARENA / STORE</small><h2>المتجر</h2></div><div id="sa-e-wallet" class="wallet"></div><div><button id="sa-e-daily" class="primary">المكافأة اليومية</button> <button id="sa-e-close" class="close">إغلاق ✕</button></div></div><div class="body"><div id="sa-e-offers" class="offers"></div><div class="tabs"><button data-kind="weapon" class="active">الأسلحة</button><button data-kind="character">الشخصيات</button><button data-kind="dance">الرقصات</button><button data-kind="outfit">الأزياء</button><button data-kind="armor">الدروع</button><button data-kind="wskin">طلاء الأسلحة</button></div><div id="sa-e-grid" class="grid"></div><p class="note">المشتريات محفوظة على الخادم لهذا اللاعب وهذا الجهاز.</p></div>';
  document.body.appendChild(e);
  el('sa-e-close').onclick=function(){e.classList.remove('open');};
- el('sa-e-daily').onclick=daily;
+ el('sa-e-daily').onclick=function(){daily(false);};
  Array.prototype.forEach.call(e.querySelectorAll('[data-kind]'),function(b){b.onclick=function(){Array.prototype.forEach.call(e.querySelectorAll('[data-kind]'),function(x){x.classList.toggle('active',x===b);});render(b.dataset.kind);};});
 }
 function wallet(){return '<span>🪙 الذهب <b>'+Number(state.wallet.gold||0).toLocaleString()+'</b></span><span>💎 الماس <b>'+Number(state.wallet.diamonds||0).toLocaleString()+'</b></span>';}
