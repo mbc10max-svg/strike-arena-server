@@ -162,8 +162,19 @@ async function run() {
     assert.equal(quickAStarted.humanCount, 2);
     assert.equal(quickAStarted.botCount, 8);
     assert.equal(quickAStarted.players.length, 10);
+    // A quick-match player who briefly loses mobile connectivity must be able to resume the active match.
+    const quickASession = quickAJoined.sessionToken;
     await quickA.close();
+    const quickAReconnect = makeClient(wsUrl); clients.push(quickAReconnect);
+    await quickAReconnect.opened;
+    quickAReconnect.send({ t: 'join_room', playerId: 'test-quick-a', sessionToken: quickASession, roomCode: quickAJoined.roomCode, name: 'QUICK_A' });
+    const quickAResumed = await quickAReconnect.waitFor((m) => m.t === 'room_joined', 5000);
+    assert.equal(quickAResumed.reconnected, true);
+    const quickAResumedMatch = await quickAReconnect.waitFor((m) => m.t === 'match_start', 5000);
+    assert.equal(quickAResumedMatch.resume, true);
+    await quickAReconnect.close();
     await quickB.close();
+    console.log('[OK] quick-match reconnect resumes the active match after a temporary disconnect');
     console.log('[OK] quick-match countdown reaches match_start and fills the 5v5 match with bots');
 
     // A 1v1 private room: verify team capacity, movement, and server-side hit validation.
