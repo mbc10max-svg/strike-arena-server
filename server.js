@@ -315,6 +315,25 @@ const ADS_UPLOAD_DIR = process.env.ADS_UPLOAD_DIR || path.join(path.dirname(ADS_
 const MAX_AD_UPLOAD_BYTES = 8 * 1024 * 1024;
 const ADMIN_PASSWORD = String(process.env.ADS_ADMIN_PASSWORD || '');
 const adminSessions = new Map();
+const adminLoginAttempts = new Map();
+const ADMIN_LOGIN_WINDOW_MS = 60_000;
+const ADMIN_LOGIN_MAX_FAILURES = 5;
+function adminLoginAddress(req) { return String(req.socket && req.socket.remoteAddress || 'unknown'); }
+function adminLoginRetryAfter(req) {
+  const key = adminLoginAddress(req), now = Date.now();
+  let entry = adminLoginAttempts.get(key);
+  if (!entry || entry.resetAt <= now) { entry = { count: 0, resetAt: now + ADMIN_LOGIN_WINDOW_MS }; adminLoginAttempts.set(key, entry); }
+  return entry.count >= ADMIN_LOGIN_MAX_FAILURES ? Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) : 0;
+}
+function recordAdminLoginFailure(req) {
+  const key = adminLoginAddress(req), now = Date.now();
+  let entry = adminLoginAttempts.get(key);
+  if (!entry || entry.resetAt <= now) entry = { count: 0, resetAt: now + ADMIN_LOGIN_WINDOW_MS };
+  entry.count++;
+  adminLoginAttempts.set(key, entry);
+  if (adminLoginAttempts.size > 1000) for (const [address, value] of adminLoginAttempts) if (value.resetAt <= now) adminLoginAttempts.delete(address);
+}
+function clearAdminLoginFailures(req) { adminLoginAttempts.delete(adminLoginAddress(req)); }
 let adsState = { ads: [] };
 try { if (fs.existsSync(ADS_FILE)) { const d=JSON.parse(fs.readFileSync(ADS_FILE,'utf8')); if(Array.isArray(d.ads)) adsState=d; } } catch(e) { console.error('Ads data read failed:',e.message); }
 function saveAds(){const tmp=ADS_FILE+'.tmp';fs.writeFileSync(tmp,JSON.stringify(adsState,null,2),{mode:0o600});fs.renameSync(tmp,ADS_FILE);}
@@ -338,7 +357,7 @@ function publicAds(placement='menu'){const n=Date.now(),slot=placement==='online
 function adsApi(req,res,p){
  if(p.startsWith('/api/economy/') || p==='/api/store/offers') { economy.handle(req,res,p); return true; }
  if(p==='/api/ads/public'&&req.method==='GET'){const placement=new URL(req.url,'http://localhost').searchParams.get('placement')||'menu';reply(res,200,{ads:publicAds(placement)});return true;}
- if(p==='/api/admin/login'&&req.method==='POST'){if(!ADMIN_PASSWORD){reply(res,503,{error:'اضبط ADS_ADMIN_PASSWORD في إعدادات Render أولاً.'});return true;}bodyJson(req).then(d=>{const a=Buffer.from(String(d.password||'')),b=Buffer.from(ADMIN_PASSWORD);if(a.length!==b.length||!crypto.timingSafeEqual(a,b)){reply(res,401,{error:'كلمة المرور غير صحيحة.'});return;}const t=crypto.randomBytes(32).toString('hex');adminSessions.set(t,Date.now()+28800000);reply(res,200,{token:t});}).catch(e=>reply(res,400,{error:e.message}));return true;}
+ if(p==='/api/admin/login'&&req.method==='POST'){if(!ADMIN_PASSWORD){reply(res,503,{error:'اضبط ADS_ADMIN_PASSWORD في إعدادات Render أولاً.'});return true;}const retryAfter=adminLoginRetryAfter(req);if(retryAfter){res.writeHead(429,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Retry-After':String(retryAfter)});res.end(JSON.stringify({error:'تم إيقاف محاولات الدخول مؤقتاً بسبب تكرار كلمة المرور الخاطئة.'}));return true;}bodyJson(req).then(d=>{const a=Buffer.from(String(d.password||'')),b=Buffer.from(ADMIN_PASSWORD);if(a.length!==b.length||!crypto.timingSafeEqual(a,b)){recordAdminLoginFailure(req);reply(res,401,{error:'كلمة المرور غير صحيحة.'});return;}clearAdminLoginFailures(req);const t=crypto.randomBytes(32).toString('hex');adminSessions.set(t,Date.now()+28800000);reply(res,200,{token:t});}).catch(e=>reply(res,400,{error:e.message}));return true;}
  if(p.startsWith('/api/admin/')){const t=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');const exp=adminSessions.get(t);if(!t||!exp||exp<Date.now()){adminSessions.delete(t);reply(res,401,{error:'انتهت الجلسة، سجّل الدخول مجدداً.'});return true;}
   if(p.startsWith('/api/admin/store/')) { economy.handle(req,res,p,{admin:true}); return true; }
   if(p==='/api/admin/upload'&&req.method==='POST'){
