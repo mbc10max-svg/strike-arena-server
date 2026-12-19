@@ -33,11 +33,9 @@ jobs:
           The multiplayer server and economy API remain hosted on Render.
           The game requires an internet connection.
           EOF
-          cd package
-          zip -r ../STRIKE-ARENA-itch-html5.zip .
       - name: Upload package
         uses: actions/upload-artifact@v4
         with:
           name: STRIKE-ARENA-itch-html5
-          path: STRIKE-ARENA-itch-html5.zip
+          path: package/*
           retention-days: 30
