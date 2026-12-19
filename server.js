@@ -404,6 +404,12 @@ function adsApi(req,res,p){
  return false;
 }
 const server = http.createServer((req, res) => {
+  // Public game API is hosted separately from HTML5 portals such as itch.io.
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Max-Age', '86400');
+  if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
   let reqPath;
   try {
     reqPath = decodeURIComponent((req.url || '/').split('?')[0]);
