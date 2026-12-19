@@ -173,13 +173,17 @@ function updateQuickBots(room,dt) {
       bot.respawnTimer-=dt;
       if(bot.respawnTimer<=0){
         const sp=spawnPos(bot.team,Math.floor(Math.random()*5));
-        Object.assign(bot,{x:sp.x,y:0,z:sp.z,yaw:sp.yaw,vx:0,vy:0,vz:0,hp:bot.maxHp,shield:25,alive:true,fireCd:1,phase:Math.random()*6.28});
+        Object.assign(bot,{x:sp.x,y:0,z:sp.z,yaw:sp.yaw,vx:0,vy:0,vz:0,hp:bot.maxHp,shield:25,alive:true,fireCd:1,phase:Math.random()*6.28,lastBotX:sp.x,lastBotZ:sp.z,stuckTime:0});
         broadcast(room,{t:'player_respawned',id:bot.id,...sp,hp:bot.hp,shield:bot.shield});
       }
       continue;
     }
     const targets=combatants.filter(p=>p!==bot&&p.alive&&p.team!==bot.team&&Number.isFinite(p.x)&&Number.isFinite(p.z));
-    targets.sort((a,b)=>Math.hypot(a.x-bot.x,a.z-bot.z)-Math.hypot(b.x-bot.x,b.z-bot.z));
+    // Prefer nearby opponents, but switch toward weakened enemies when distances are similar.
+    targets.sort((a,b)=>{
+      const score=p=>Math.hypot(p.x-bot.x,p.z-bot.z)-Math.max(0,150-(Number(p.hp)||150))*.055;
+      return score(a)-score(b);
+    });
     const target=targets[0];
     bot.phase=(bot.phase||0)+dt*1.8;
     let nx=0,nz=0,dist=Infinity;
@@ -187,28 +191,44 @@ function updateQuickBots(room,dt) {
       const dx=target.x-bot.x,dz=target.z-bot.z;
       dist=Math.max(.001,Math.hypot(dx,dz));nx=dx/dist;nz=dz/dist;
       bot.yaw=Math.atan2(dx,dz);
-    } else {
-      // Keep bots visibly active while waiting for an opponent to enter their sight.
+    }else{
       nx=Math.sin(bot.phase*.37);nz=Math.cos(bot.phase*.37);
     }
-    const strafe=Math.sin(bot.phase)*.28;
-    const forward=target?(dist>10?1:dist<5?-.2:0):.55;
+    // Orbit at combat range, close distance when far away, and disengage when too close.
+    const strafe=Math.sin(bot.phase+(bot.team?Math.PI:0))*.34;
+    const forward=target?(dist>14?1:dist<5?-.48:0):.65;
     let mx=nx*forward-nz*strafe,mz=nz*forward+nx*strafe;
+    // Steer away from arena boundaries before the position clamp can pin a bot in place.
+    const edgeX=Math.max(0,(Math.abs(bot.x)-30)/12)*-Math.sign(bot.x);
+    const edgeZ=Math.max(0,(Math.abs(bot.z)-30)/12)*-Math.sign(bot.z);
+    mx+=edgeX*1.8;mz+=edgeZ*1.8;
     const ml=Math.hypot(mx,mz)||1;mx/=ml;mz/=ml;
-    bot.vx=mx*3.0;bot.vz=mz*3.0;
-    bot.x+=bot.vx*dt;bot.z+=bot.vz*dt;
-    // Keep bots inside the playable arena.
-    bot.x=Math.max(-42,Math.min(42,bot.x));bot.z=Math.max(-42,Math.min(42,bot.z));
+    const speed=target&&dist>24?4.0:3.45;
+    bot.vx=mx*speed;bot.vz=mz*speed;
+    const oldX=bot.x,oldZ=bot.z;
+    bot.x=Math.max(-41,Math.min(41,bot.x+bot.vx*dt));
+    bot.z=Math.max(-41,Math.min(41,bot.z+bot.vz*dt));
+    const moved=Math.hypot(bot.x-oldX,bot.z-oldZ);
+    bot.stuckTime=moved<Math.max(.012,speed*dt*.12)?(bot.stuckTime||0)+dt:0;
+    bot.lastBotX=bot.x;bot.lastBotZ=bot.z;
+    if(bot.stuckTime>.65){
+      // Break repetitive edge/zero-vector loops by choosing a clear inward direction.
+      const inwardX=-Math.sign(bot.x),inwardZ=-Math.sign(bot.z);
+      const il=Math.hypot(inwardX,inwardZ)||1;
+      bot.vx=inwardX/il*speed;bot.vz=inwardZ/il*speed;
+      bot.x=Math.max(-41,Math.min(41,bot.x+bot.vx*dt*2));
+      bot.z=Math.max(-41,Math.min(41,bot.z+bot.vz*dt*2));
+      bot.yaw=Math.atan2(bot.vx,bot.vz);bot.stuckTime=0;
+    }
     bot.fireCd-=dt;
     if(target&&dist<42&&bot.fireCd<=0){
-      bot.fireCd=.55+Math.random()*.4;
-      const accuracy=Math.max(.2,.62-dist*.008);
-      if(Math.random()<accuracy&&Math.random()<.72)damageCombatant(room,bot,target,13+Math.floor(Math.random()*7),{weapon:'AR'});
+      bot.fireCd=.48+Math.random()*.32;
+      const accuracy=Math.max(.28,.72-dist*.009);
+      if(Math.random()<accuracy)damageCombatant(room,bot,target,15+Math.floor(Math.random()*9),{weapon:'AR'});
       broadcast(room,{t:'player_shoot',id:bot.id,classId:bot.classId,slot:'primary',origin:{x:bot.x,y:1.35,z:bot.z},dir:{x:nx,y:0,z:nz}});
     }
   }
 }
-
 function endMatch(room) {
   if (room.phase !== 'playing') return;
   const matchPlayers = [...room.players.values(), ...Array.from((room.bots || new Map()).values())]
