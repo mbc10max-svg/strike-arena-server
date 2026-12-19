@@ -116,11 +116,12 @@ async function purchase(req,res){
 async function dailyStatus(req,res){
  const playerId=await getPlayer(req);
  if(!playerId)return reply(res,401,{error:'جلسة اللاعب غير صالحة.'});
- const q=await pool.query("SELECT streak_day,last_claim_date,(last_claim_date=(NOW() AT TIME ZONE 'UTC')::date) AS claimed_today,(last_claim_date=(NOW() AT TIME ZONE 'UTC')::date-1) AS consecutive FROM sa_daily_progress WHERE player_id=$1",[playerId]);
+ const q=await pool.query("SELECT p.streak_day,p.last_claim_date,(p.last_claim_date=(NOW() AT TIME ZONE 'UTC')::date) AS claimed_today,(p.last_claim_date=(NOW() AT TIME ZONE 'UTC')::date-1) AS consecutive,EXISTS(SELECT 1 FROM sa_daily_claims c WHERE c.player_id=p.player_id AND c.claim_date=(NOW() AT TIME ZONE 'UTC')::date) AS legacy_claimed_today FROM sa_daily_progress p WHERE p.player_id=$1",[playerId]);
  const row=q.rows[0]||{};
- const claimedToday=!!row.claimed_today;
+ const claimedToday=!!row.claimed_today||!!row.legacy_claimed_today;
  const nextDay=claimedToday?Number(row.streak_day||1):(row.consecutive?Number(row.streak_day||0)%7+1:1);
- reply(res,200,{claimedToday,streakDay:Number(row.streak_day||0),nextDay,lastClaimDate:row.last_claim_date||null});
+ const streakDay=(!claimedToday&&nextDay===1)?0:Number(row.streak_day||0);
+ reply(res,200,{claimedToday,streakDay,nextDay,lastClaimDate:row.last_claim_date||null});
 }
 async function dailyReward(req,res){
  const playerId=await getPlayer(req);
