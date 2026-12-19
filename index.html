@@ -2762,6 +2762,7 @@ button:focus-visible,
 
   <div id="fade" class="fade"></div>
 </div>
+<script>window.SA_API_BASE='https://strike-arena-server-hj8f.onrender.com';</script>
 <script src="languages.js"></script>
 <script>
 console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
@@ -14770,7 +14771,7 @@ async function loadOnlineAds() {
     close.dataset.bound = '1';
   }
   try {
-    const response = await fetch('/api/ads/public?placement=online', { cache: 'no-store' });
+    const response = await fetch((window.SA_API_BASE||'https://strike-arena-server-hj8f.onrender.com')+'/api/ads/public?placement=online', { cache: 'no-store' });
     if (!response.ok) throw new Error('Ads unavailable');
     const data = await response.json();
     onlineAdsCache = Array.isArray(data.ads) ? data.ads : [];
