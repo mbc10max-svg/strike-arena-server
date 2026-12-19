@@ -116,6 +116,7 @@ async function purchase(req,res){
 async function dailyStatus(req,res){
  const playerId=await getPlayer(req);
  if(!playerId)return reply(res,401,{error:'جلسة اللاعب غير صالحة.'});
+ await pool.query('INSERT INTO sa_daily_progress(player_id) VALUES($1) ON CONFLICT(player_id) DO NOTHING',[playerId]);
  const q=await pool.query("SELECT p.streak_day,p.last_claim_date,(p.last_claim_date=(NOW() AT TIME ZONE 'UTC')::date) AS claimed_today,(p.last_claim_date=(NOW() AT TIME ZONE 'UTC')::date-1) AS consecutive,EXISTS(SELECT 1 FROM sa_daily_claims c WHERE c.player_id=p.player_id AND c.claim_date=(NOW() AT TIME ZONE 'UTC')::date) AS legacy_claimed_today FROM sa_daily_progress p WHERE p.player_id=$1",[playerId]);
  const row=q.rows[0]||{};
  const claimedToday=!!row.claimed_today||!!row.legacy_claimed_today;
