@@ -3008,7 +3008,9 @@ if (IS_ANDROID_DEVICE) {
   if (settings.bloodLevel === 'high') settings.bloodLevel = 'med';
 }
 function gameShadowsEnabled() { return !!settings.shadows && settings.quality !== 'low' && (!window.__SA_ANDROID__ || isStrongAndroidDevice()); }
-settings.touchControls = savedStore.settings && savedStore.settings.touchControls !== undefined ? !!savedStore.settings.touchControls : ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+const TOUCH_DEVICE = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) && Math.min(screen.width || innerWidth || 9999, screen.height || innerHeight || 9999) <= 900;
+// Do not carry a phone's saved touch layout onto a desktop with a touch-capable screen.
+settings.touchControls = TOUCH_DEVICE;
 if (!['vanguard', 'phantom', 'viper', 'breacher', 'specter', 'titan', 'ronin', 'blazer', 'havoc', 'deadeye', 'warden', 'maul', 'lance', 'crossbow', 'pyro', 'rocket', 'lever', 'minigun', 'arcweaver', 'snare', 'hammer'].includes(settings.classId)) settings.classId = 'vanguard';
 if (!['kaen', 'sable', 'bruno', 'vostok', 'raad', 'mira', 'nasser', 'layla', 'karim'].includes(settings.characterId)) settings.characterId = 'kaen';
 let saveTimer = 0;
