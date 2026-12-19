@@ -1,0 +1,43 @@
+name: Build itch.io HTML5 package
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/itch-build.yml"
+      - "index.html"
+      - "languages.js"
+      - "monetization-config.js"
+      - "monetization.js"
+      - "economy-client.js"
+      - "ads-demo.js"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out game
+        uses: actions/checkout@v4
+      - name: Prepare HTML5 upload
+        run: |
+          mkdir -p package
+          cp index.html languages.js monetization-config.js monetization.js economy-client.js ads-demo.js package/
+          cat > package/README.txt <<'EOF'
+          STRIKE ARENA - itch.io HTML5 build
+
+          Upload this ZIP to itch.io as an HTML game.
+          The multiplayer server and economy API remain hosted on Render.
+          The game requires an internet connection.
+          EOF
+          cd package
+          zip -r ../STRIKE-ARENA-itch-html5.zip .
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: STRIKE-ARENA-itch-html5
+          path: STRIKE-ARENA-itch-html5.zip
+          retention-days: 30
