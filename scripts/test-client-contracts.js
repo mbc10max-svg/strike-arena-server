@@ -87,6 +87,9 @@ console.log('[OK] admin device file picker, hour/day scheduling, and protected u
 
 const economyClient = fs.readFileSync(path.join(root, 'economy-client.js'), 'utf8');
 const monetization = fs.readFileSync(path.join(root, 'monetization.js'), 'utf8');
+assert.ok(economyClient.includes("kind==='char'?'character':kind"), 'vault character IDs must map to the persistent character inventory kind');
+assert.ok(economyClient.includes("STARTER_ITEMS.indexOf(key)>=0"), 'offline mode must keep only starter items available instead of unlocking the full catalog');
+assert.ok(monetization.includes("if (kind === 'dance' || kind === 'char' || kind === 'weapon') return false;"), 'missing economy service must never mark paid categories as owned');
 assert.ok(!monetization.includes("if (kind === 'dance' || kind === 'char' || kind === 'weapon') return true;"), 'monetization must never treat unverified dances, characters, or weapons as owned');
 for (const token of ["api('/api/economy/daily-reward','POST',{})", 'function showDailyCalendar(autoOpen)', 'function dailyStatus()', 'showDailyCalendar(true);', 'var DAILY_REWARDS=', 'sa-daily-days', '.item-visual', '.offer-art', "if(old){old.addEventListener('click'"]) {
   assert.ok(economyClient.includes(token), 'economy-client.js is missing login calendar/store presentation: ' + token);
