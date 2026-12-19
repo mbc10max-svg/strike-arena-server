@@ -74,7 +74,7 @@
 
   function isOwned(kind, id) {
     if (window.SAEconomy && typeof window.SAEconomy.isOwned === 'function' && ['outfit','armor','wskin','dance','character','weapon','char'].includes(kind)) return window.SAEconomy.isOwned(kind === 'char' ? 'character' : kind, id);
-    if (kind === 'dance' || kind === 'char' || kind === 'weapon') return true;
+    if (kind === 'dance' || kind === 'char' || kind === 'weapon') return false;
     return !!(meta.ownedItems && meta.ownedItems[itemKey(kind, id)]);
   }
 
