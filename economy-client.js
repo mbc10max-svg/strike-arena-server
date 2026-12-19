@@ -4,7 +4,7 @@
 var TOKEN_KEY='sa_economy_session_v1',token='',state=null,catalog=[],offers=[],storeAds=[],busy=false;
 function el(id){return document.getElementById(id);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-function api(path,method,body){return fetch(path,{method:method||'GET',headers:Object.assign({'Content-Type':'application/json'},token?{Authorization:'Bearer '+token}:{}),body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return {};}).then(function(d){if(!r.ok)throw new Error(d.error||'تعذر الاتصال بالخادم');return d;});});}
+function api(path,method,body){var base=window.SA_API_BASE||'https://strike-arena-server-hj8f.onrender.com';return fetch(new URL(path,base).toString(),{method:method||'GET',headers:Object.assign({'Content-Type':'application/json'},token?{Authorization:'Bearer '+token}:{}),body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return {};}).then(function(d){if(!r.ok)throw new Error(d.error||'تعذر الاتصال بالخادم');return d;});});}
 var STARTER_ITEMS=['weapon:vanguard','character:kaen','dance:moonwalk','dance:chill','outfit:shadow','armor:light','wskin:obsidian'];
 function owned(kind,id){var normalized=kind==='char'?'character':kind;var key=normalized+':'+id;return state?state.inventory.indexOf(key)>=0:STARTER_ITEMS.indexOf(key)>=0;}
 function applyLoadout(){if(typeof settings==='undefined'||!state)return;if(!owned('weapon',settings.classId))settings.classId='vanguard';if(!owned('character',settings.characterId))settings.characterId='kaen';if(!owned('dance',settings.danceId))settings.danceId='moonwalk';if(!owned('outfit',settings.outfitId))settings.outfitId='shadow';if(!owned('armor',settings.armorSkinId))settings.armorSkinId='light';if(!owned('wskin',settings.weaponSkinId))settings.weaponSkinId='obsidian';}
@@ -114,7 +114,7 @@ function open(){
  modal();if(!state){toast('المتجر غير متصل حالياً.');return;}
  el('sa-economy-store').classList.add('open');render('weapon');showOffers();
  api('/api/store/offers').then(function(d){offers=d.offers||[];showOffers();}).catch(function(){});
- fetch('/api/ads/public?placement=store',{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){storeAds=d.ads||[];showOffers();}).catch(function(){});
+ fetch(new URL('/api/ads/public?placement=store',window.SA_API_BASE||'https://strike-arena-server-hj8f.onrender.com').toString(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){storeAds=d.ads||[];showOffers();}).catch(function(){});
 }
 
 function filterLocked(){
