@@ -32,7 +32,7 @@ const CATALOG = {
 };
 const STARTER_ITEMS = ['weapon:vanguard','character:kaen','dance:moonwalk','dance:chill','outfit:shadow','armor:light','wskin:obsidian'];
 
-function reply(res,status,data){if(res.writableEnded)return;res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
+function reply(res,status,data){if(res.writableEnded)return;res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization');res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
 function bodyJson(req,maxBytes=32768){return new Promise((resolve,reject)=>{let raw='';req.on('data',chunk=>{raw+=chunk;if(raw.length>maxBytes){reject(new Error('الطلب كبير جداً'));req.destroy();}});req.on('end',()=>{try{resolve(raw?JSON.parse(raw):{});}catch{reject(new Error('بيانات غير صحيحة'));}});req.on('error',reject);});}
 function tokenHash(token){return crypto.createHash('sha256').update(String(token)).digest('hex');}
 function unavailable(res){if(pool)return false;reply(res,503,{error:'قاعدة بيانات الاقتصاد غير مربوطة بعد. أضف DATABASE_URL في إعدادات الخدمة.'});return true;}
