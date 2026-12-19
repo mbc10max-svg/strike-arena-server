@@ -9751,7 +9751,9 @@ function finishReload(game) {
 function damageBot(game, bot, dmg, attacker, opts = {}) {
   if (!bot || !bot.alive || game.phase === 'ended') return false;
   if (bot.spawnProtect > 0) return false;
-  if (attacker && attacker.team !== undefined && bot.team !== undefined && attacker.team === bot.team && attacker !== bot) return false;
+  // Offline practice: allow damage to every bot, including same-team bots.
+  // Keep friendly-fire protection for online team matches.
+  if (Online.active && attacker && attacker.team !== undefined && bot.team !== undefined && attacker.team === bot.team && attacker !== bot) return false;
   if (attacker && attacker === game.player && attacker.abilityId === 'kaen' && (attacker.abilityT || 0) > 0) dmg *= 1.15;
   if (attacker && attacker === game.player && attacker.abilityId === 'layla' && (attacker.abilityT || 0) > 0 && opts.headshot) dmg *= 1.35;
   if (attacker && attacker === game.player && attacker.weapon && attacker.weapon.slot === 'primary') {
