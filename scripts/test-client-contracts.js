@@ -90,7 +90,7 @@ assert.ok(economyClient.includes("kind==='char'?'character':kind"), 'vault chara
 assert.ok(economyClient.includes("STARTER_ITEMS.indexOf(key)>=0"), 'offline mode must keep only starter items available instead of unlocking the full catalog');
 const monetization = fs.readFileSync(path.join(root, 'monetization.js'), 'utf8');
 assert.ok(monetization.includes("if (kind === 'dance' || kind === 'char' || kind === 'weapon') return false;"), 'missing economy service must never mark paid categories as owned');
-for (const token of ["api('/api/economy/daily-reward','POST',{})", 'function showDailyCalendar(autoOpen)', 'function dailyStatus()', 'showDailyCalendar(true);', 'var DAILY_REWARDS=', 'sa-daily-days', '.item-art', '.offer-art', "if(old){old.addEventListener('click'"]) {
+for (const token of ["api('/api/economy/daily-reward','POST',{})", 'function showDailyCalendar(autoOpen)', 'function dailyStatus()', 'showDailyCalendar(true);', 'var DAILY_REWARDS=', 'sa-daily-days', '.item-visual', '.offer-art', "if(old){old.addEventListener('click'"]) {
   assert.ok(economyClient.includes(token), 'economy-client.js is missing login calendar/store presentation: ' + token);
 }
 assert.ok(economyClient.includes("el('sa-e-daily').onclick=function(){showDailyCalendar(false);};"), 'store daily button must open the calendar without auto-claiming');
