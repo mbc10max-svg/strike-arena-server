@@ -86,10 +86,14 @@ for (const token of ["p==='/api/admin/upload'", 'function safeAdMediaUrl', "reqP
 console.log('[OK] admin device file picker, hour/day scheduling, and protected upload endpoint');
 
 const economyClient = fs.readFileSync(path.join(root, 'economy-client.js'), 'utf8');
-for (const token of ["api('/api/economy/daily-reward','POST',{})", 'function daily(autoClaim)', 'daily(true);', 'مكافأة الدخول: +120 ذهب و+3 ماسات.', "if(old){old.addEventListener('click'"]) {
-  assert.ok(economyClient.includes(token), 'economy-client.js is missing daily login/store behavior: ' + token);
+for (const token of ["api('/api/economy/daily-reward','POST',{})", 'function showDailyCalendar(autoOpen)', 'function dailyStatus()', 'showDailyCalendar(true);', 'var DAILY_REWARDS=', 'sa-daily-days', '.item-art', '.offer-art', "if(old){old.addEventListener('click'"]) {
+  assert.ok(economyClient.includes(token), 'economy-client.js is missing login calendar/store presentation: ' + token);
 }
-assert.ok(economyClient.includes("el('sa-e-daily').onclick=function(){daily(false);};"), 'manual daily reward click must not be mistaken for automatic claim');
+assert.ok(economyClient.includes("el('sa-e-daily').onclick=function(){showDailyCalendar(false);};"), 'store daily button must open the calendar without auto-claiming');
+const economyService = fs.readFileSync(path.join(root, 'economy-service.js'), 'utf8');
+for (const token of ['sa_daily_progress', '/api/economy/daily-status', 'daily_reward_day_']) {
+  assert.ok(economyService.includes(token), 'economy service is missing seven-day reward progression: ' + token);
+}
 for (const page of [mainPage, mobilePage]) {
   assert.ok(page.includes('src="economy-client.js"'), 'PC and mobile must load the same persistent economy client');
 }
