@@ -46,6 +46,7 @@ async function ensureSchema(){
  CREATE TABLE IF NOT EXISTS sa_inventory(player_id TEXT NOT NULL REFERENCES sa_players(id) ON DELETE CASCADE,item_kind TEXT NOT NULL,item_id TEXT NOT NULL,acquired_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(player_id,item_kind,item_id));
  CREATE TABLE IF NOT EXISTS sa_transactions(id BIGSERIAL PRIMARY KEY,player_id TEXT NOT NULL REFERENCES sa_players(id) ON DELETE CASCADE,currency TEXT NOT NULL CHECK(currency IN ('gold','diamond')),amount BIGINT NOT NULL,reason TEXT NOT NULL,reference TEXT UNIQUE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
  CREATE TABLE IF NOT EXISTS sa_daily_claims(player_id TEXT NOT NULL REFERENCES sa_players(id) ON DELETE CASCADE,claim_date DATE NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(player_id,claim_date));
+ CREATE TABLE IF NOT EXISTS sa_daily_progress(player_id TEXT PRIMARY KEY REFERENCES sa_players(id) ON DELETE CASCADE,streak_day INTEGER NOT NULL DEFAULT 0 CHECK(streak_day BETWEEN 0 AND 7),last_claim_date DATE);
  CREATE TABLE IF NOT EXISTS sa_store_offers(id TEXT PRIMARY KEY,title TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',item_kind TEXT NOT NULL,item_id TEXT NOT NULL,price BIGINT NOT NULL CHECK(price>=0),currency TEXT NOT NULL CHECK(currency IN ('gold','diamond')),starts_at TIMESTAMPTZ,ends_at TIMESTAMPTZ,enabled BOOLEAN NOT NULL DEFAULT TRUE,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
  CREATE INDEX IF NOT EXISTS sa_sessions_player_idx ON sa_sessions(player_id);
  CREATE INDEX IF NOT EXISTS sa_offers_active_idx ON sa_store_offers(enabled,starts_at,ends_at);
@@ -112,18 +113,42 @@ async function purchase(req,res){
   reply(res,200,{ok:true,item:{kind,id,name:item.name},...await stateFor(playerId)});
  }catch(e){try{await client.query('ROLLBACK');}catch{}throw e;}finally{client.release();}
 }
+async function dailyStatus(req,res){
+ const playerId=await getPlayer(req);
+ if(!playerId)return reply(res,401,{error:'جلسة اللاعب غير صالحة.'});
+ const q=await pool.query("SELECT streak_day,last_claim_date,(last_claim_date=(NOW() AT TIME ZONE 'UTC')::date) AS claimed_today,(last_claim_date=(NOW() AT TIME ZONE 'UTC')::date-1) AS consecutive FROM sa_daily_progress WHERE player_id=$1",[playerId]);
+ const row=q.rows[0]||{};
+ const claimedToday=!!row.claimed_today;
+ const nextDay=claimedToday?Number(row.streak_day||1):(row.consecutive?Number(row.streak_day||0)%7+1:1);
+ reply(res,200,{claimedToday,streakDay:Number(row.streak_day||0),nextDay,lastClaimDate:row.last_claim_date||null});
+}
 async function dailyReward(req,res){
  const playerId=await getPlayer(req);
  if(!playerId)return reply(res,401,{error:'جلسة اللاعب غير صالحة.'});
+ const rewards=[
+  {gold:120,diamonds:3},{gold:160,diamonds:0},{gold:200,diamonds:0},
+  {gold:250,diamonds:5},{gold:300,diamonds:0},{gold:400,diamonds:0},{gold:600,diamonds:12}
+ ];
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
+  await client.query('INSERT INTO sa_daily_progress(player_id) VALUES($1) ON CONFLICT(player_id) DO NOTHING',[playerId]);
+  const progress=await client.query("SELECT streak_day,last_claim_date,(last_claim_date=(NOW() AT TIME ZONE 'UTC')::date) AS claimed_today,(last_claim_date=(NOW() AT TIME ZONE 'UTC')::date-1) AS consecutive FROM sa_daily_progress WHERE player_id=$1 FOR UPDATE",[playerId]);
+  const previous=progress.rows[0];
+  if(previous.claimed_today){
+   await client.query('ROLLBACK');
+   return reply(res,409,{error:'استلمت مكافأة اليوم بالفعل. عد غداً.',claimedToday:true,streakDay:Number(previous.streak_day||0)});
+  }
+  const day=previous.consecutive?Number(previous.streak_day||0)%7+1:1;
+  const reward=rewards[day-1];
   const claim=await client.query("INSERT INTO sa_daily_claims(player_id,claim_date) VALUES($1,(NOW() AT TIME ZONE 'UTC')::date) ON CONFLICT DO NOTHING RETURNING player_id",[playerId]);
-  if(!claim.rowCount){await client.query('ROLLBACK');return reply(res,409,{error:'استلمت المكافأة اليومية بالفعل. عد غداً.'});}
-  await client.query('UPDATE sa_wallets SET gold=gold+120,diamonds=diamonds+3,updated_at=NOW() WHERE player_id=$1',[playerId]);
-  await client.query("INSERT INTO sa_transactions(player_id,currency,amount,reason) VALUES($1,'gold',120,'daily_reward'),($1,'diamond',3,'daily_reward')",[playerId]);
+  if(!claim.rowCount){await client.query('ROLLBACK');return reply(res,409,{error:'استلمت مكافأة اليوم بالفعل. عد غداً.',claimedToday:true,streakDay:day});}
+  await client.query("UPDATE sa_daily_progress SET streak_day=$2,last_claim_date=(NOW() AT TIME ZONE 'UTC')::date WHERE player_id=$1",[playerId,day]);
+  await client.query('UPDATE sa_wallets SET gold=gold+$1,diamonds=diamonds+$2,updated_at=NOW() WHERE player_id=$3',[reward.gold,reward.diamonds,playerId]);
+  if(reward.gold)await client.query("INSERT INTO sa_transactions(player_id,currency,amount,reason) VALUES($1,'gold',$2,'daily_reward_day_'||$3)",[playerId,reward.gold,day]);
+  if(reward.diamonds)await client.query("INSERT INTO sa_transactions(player_id,currency,amount,reason) VALUES($1,'diamond',$2,'daily_reward_day_'||$3)",[playerId,reward.diamonds,day]);
   await client.query('COMMIT');
-  reply(res,200,{ok:true,reward:{gold:120,diamonds:3},...await stateFor(playerId)});
+  reply(res,200,{ok:true,day,reward,claimedToday:true,streakDay:day,...await stateFor(playerId)});
  }catch(e){try{await client.query('ROLLBACK');}catch{}throw e;}finally{client.release();}
 }
 async function offers(req,res,admin){
@@ -161,6 +186,7 @@ async function handle(req,res,pathname,options={}){
   else if(pathname==='/api/economy/state'&&req.method==='GET'){const id=await getPlayer(req);if(!id)reply(res,401,{error:'جلسة اللاعب غير صالحة.'});else reply(res,200,await stateFor(id));}
   else if(pathname==='/api/economy/catalog'&&req.method==='GET')reply(res,200,{items:catalogPayload()});
   else if(pathname==='/api/economy/purchase'&&req.method==='POST')await purchase(req,res);
+  else if(pathname==='/api/economy/daily-status'&&req.method==='GET')await dailyStatus(req,res);
   else if(pathname==='/api/economy/daily-reward'&&req.method==='POST')await dailyReward(req,res);
   else if(pathname==='/api/store/offers'&&req.method==='GET')await offers(req,res,false);
   else if(pathname==='/api/admin/store/offers'){if(!options.admin)reply(res,401,{error:'غير مصرح.'});else await offers(req,res,true);}
